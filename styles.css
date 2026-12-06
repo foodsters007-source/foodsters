@@ -56,3 +56,43 @@ table{width:100%;border-collapse:collapse;font-size:14px}td{padding:6px 4px;bord
 #toast{position:fixed;left:50%;bottom:140px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:10;max-width:90vw;text-align:center}
 #toast.show{opacity:1}
 a{color:var(--brand)}
+/* lunch calendar */
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.cal-h{text-align:center;font-size:12px;color:var(--muted);font-weight:600}
+.cal-d{aspect-ratio:1;min-height:40px;border-radius:10px;border:1px solid #D6D3D1;background:#fff;font-weight:600;cursor:pointer;color:var(--ink)}
+.cal-d.on{background:var(--brand);border-color:var(--brand);color:#fff}
+.cal-d.locked{opacity:.45;cursor:default}
+.cal-d.locked.on{opacity:.7}
+.cal-d.today{outline:2px solid var(--ink);outline-offset:1px}
+/* order animations */
+.anim{display:flex;flex-direction:column;align-items:center;gap:4px}
+.anim svg{width:84px;height:84px}
+.anim.big svg{width:140px;height:140px}
+.anim-label{font-family:Outfit,sans-serif;font-weight:600;font-size:16px}
+.anim.big .anim-label{font-size:20px}
+.anim-overlay{position:fixed;inset:0;z-index:20;background:rgba(255,248,241,.96);display:flex;flex-direction:column;align-items:center;justify-content:center;animation:an-fade .25s ease-out}
+.an-pop{animation:an-pop .5s cubic-bezier(.2,1.6,.4,1) both;transform-origin:center}
+.an-draw{stroke-dasharray:120;stroke-dashoffset:120;animation:an-draw .5s .3s ease-out forwards}
+.an-bounce{animation:an-bounce 1.2s ease-in-out infinite;transform-origin:center bottom}
+.an-ring{transform-origin:60px 60px;animation:an-ring 1.6s ease-out infinite}
+.an-steam{animation:an-steam 1.6s ease-in-out infinite}
+.an-d2{animation-delay:.5s}.an-d3{animation-delay:1s}
+.an-lid{animation:an-lid .6s ease-in-out infinite;transform-origin:60px 50px}
+.an-flame{animation:an-flame .3s ease-in-out infinite alternate;transform-origin:60px 104px}
+.an-ride{animation:an-ride 1.2s ease-in-out infinite}
+.an-road{animation:an-road .6s linear infinite}
+.an-wind{animation:an-wind .6s linear infinite}
+.an-confetti{animation:an-confetti 1.4s ease-in infinite}
+@keyframes an-fade{from{opacity:0}to{opacity:1}}
+@keyframes an-pop{0%{transform:scale(.2);opacity:0}100%{transform:scale(1);opacity:1}}
+@keyframes an-draw{to{stroke-dashoffset:0}}
+@keyframes an-bounce{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
+@keyframes an-ring{0%{transform:scale(.9);opacity:.8}100%{transform:scale(1.8);opacity:0}}
+@keyframes an-steam{0%{transform:translateY(6px);opacity:0}40%{opacity:1}100%{transform:translateY(-10px);opacity:0}}
+@keyframes an-lid{0%,100%{transform:rotate(0)}25%{transform:rotate(-3deg) translateY(-2px)}75%{transform:rotate(3deg) translateY(-2px)}}
+@keyframes an-flame{from{transform:scaleY(.8)}to{transform:scaleY(1.15)}}
+@keyframes an-ride{0%,100%{transform:translate(0,0)}50%{transform:translate(10px,-2px)}}
+@keyframes an-road{from{transform:translateX(0)}to{transform:translateX(-50px)}}
+@keyframes an-wind{0%{transform:translateX(10px);opacity:0}50%{opacity:1}100%{transform:translateX(-10px);opacity:0}}
+@keyframes an-confetti{0%{transform:translateY(-10px);opacity:1}100%{transform:translateY(40px);opacity:0}}
+@media (prefers-reduced-motion:reduce){.anim *{animation:none!important}.an-draw{stroke-dashoffset:0}}

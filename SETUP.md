@@ -89,9 +89,20 @@ Send the app link on the staff WhatsApp group. On Android Chrome: open the link,
 
 Tell staff: enter your email, type the 6-digit code from your inbox, and you stay signed in. If the code isn't in the inbox, check Spam or Promotions.
 
-Tell the vendor to keep Foodsters open on the **Orders** tab and tap **Turn on sound alerts** each morning.
+Tell the vendor his morning routine:
+1. Open Foodsters. It opens on **Today's menu**: tick what he's making (or tap **Same as last time**) and tap **Open today's menu**. Staff can't order until he does this; every item starts switched off each morning.
+2. Go to **Orders** and tap **Turn on alerts**. Keep the phone on that screen, plugged in.
+3. If something runs out, untick it in **Today's menu** and tap **Update**.
 
 ---
+
+## Lunch subscription and payments
+
+- **Lunch dishes:** in Admin → Items, give lunch dishes the category **Lunch** (e.g. Veg Thali, Dal Rice). Subscribers choose from the Lunch items the vendor switches on that day.
+- **Staff → Lunch tab:** tap the days they want lunch for the month (changeable until the day before) and choose a delivery spot. On a lunch day they pick one dish; it goes on their monthly bill.
+- **Vendor → Lunch tab:** today's lunch list by spot, who still hasn't chosen, dish totals, and tomorrow's count.
+- **Vendor → Money tab:** today's sales, pending payments (Mark paid), and each person's monthly lunch bill (Mark paid / view screenshot).
+- **UPI pay later:** staff can order by UPI without a screenshot and upload it later from My orders. When the vendor delivers he taps **Delivered & paid** or **Delivered, pay later**.
 
 ## What it costs
 
