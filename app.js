@@ -30,7 +30,7 @@
     cart: JSON.parse(localStorage.getItem('fs_cart') || '{}'),
     spot: localStorage.getItem('fs_spot') || '', when: 'now', later: '', pay: 'cash', note: '',
     shotFile: null, shotName: '', busy: false, otpSent: false, loginEmail: '', resendAt: 0,
-    rejecting: null, shotUrls: {}, sound: false
+    rejecting: null, shotUrls: {}, sound: false, voice: localStorage.getItem('fs_voice') !== 'off', lang: localStorage.getItem('fs_lang') || 'en'
   };
   const saveCart = () => localStorage.setItem('fs_cart', JSON.stringify(S.cart));
   const isAvail = (m) => m.active && m.unavailable_on !== today();
@@ -84,7 +84,7 @@
     if (channel) sb.removeChannel(channel);
     channel = sb.channel('fs-live')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, (p) => {
-        if (p.eventType === 'INSERT' && S.mode !== 'staff') beep();
+        if (p.eventType === 'INSERT' && S.mode !== 'staff' && p.new) announce(p.new);
         if (p.eventType === 'UPDATE' && S.mode === 'staff' && p.new && p.old && p.new.status !== p.old.status) toast('Order #' + p.new.token + ': ' + STATUS[p.new.status]);
         loadOrders().then(render).catch(fail);
       })
@@ -92,19 +92,82 @@
       .subscribe();
   }
 
-  // ---------- sound ----------
-  let actx;
-  function beep() {
-    if (!S.sound || !actx) return;
-    [0, 0.25, 0.5].forEach((t) => {
-      const o = actx.createOscillator(), g = actx.createGain();
-      o.frequency.value = 880; o.connect(g); g.connect(actx.destination);
-      g.gain.setValueAtTime(0.3, actx.currentTime + t); g.gain.exponentialRampToValueAtTime(0.001, actx.currentTime + t + 0.2);
-      o.start(actx.currentTime + t); o.stop(actx.currentTime + t + 0.2);
-    });
-    if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+  // ---------- sound + voice alerts (canteen phone) ----------
+  let actx, wakeLock, remindT;
+  function chime(times) {
+    if (!S.sound || !actx) return 0;
+    actx.resume && actx.resume();
+    const notes = [[988, 0], [740, 0.28], [988, 0.56], [1318, 0.84]];
+    let end = 0;
+    for (let r = 0; r < (times || 2); r++) {
+      notes.forEach(([f, t0]) => {
+        const t = actx.currentTime + r * 1.4 + t0, o = actx.createOscillator(), g = actx.createGain();
+        o.type = 'triangle'; o.frequency.value = f; o.connect(g); g.connect(actx.destination);
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.9, t + 0.02); g.gain.exponentialRampToValueAtTime(0.001, t + 0.5);
+        o.start(t); o.stop(t + 0.55); end = Math.max(end, r * 1.4 + t0 + 0.55);
+      });
+    }
+    if (navigator.vibrate) navigator.vibrate([400, 150, 400, 150, 400]);
+    return end * 1000;
   }
-
+  function say(text) {
+    if (!S.voice || !text || !window.speechSynthesis) return;
+    const hi = S.lang === 'hi', vs = speechSynthesis.getVoices();
+    const u = new SpeechSynthesisUtterance(text);
+    const v = hi ? vs.find((x) => /^hi/i.test(x.lang)) : (vs.find((x) => /en[-_]IN/i.test(x.lang)) || vs.find((x) => /^en/i.test(x.lang)));
+    if (v) u.voice = v;
+    u.lang = v ? v.lang : (hi ? 'hi-IN' : 'en-IN'); u.rate = 0.9; u.volume = 1;
+    speechSynthesis.speak(u);
+  }
+  function spokenTime(hm) {
+    const [h, m] = hm.split(':').map(Number), h12 = (h % 12) || 12;
+    if (S.lang === 'hi') return m ? h12 + ' बजकर ' + m + ' मिनट पर' : h12 + ' बजे';
+    return h12 + (m ? ' ' + String(m).padStart(2, '0') : '') + (h < 12 ? ' A M' : ' P M');
+  }
+  const T = {
+    en: {
+      order: (o, items, when) => 'New order. Token ' + o.token + ', from ' + o.customer_name + '. ' + items + '. ' + when + ', to ' + o.spot + '.' + (o.note ? ' Note: ' + o.note + '.' : ''),
+      now: 'Deliver now', at: (t) => 'Deliver at ' + t,
+      one: (t) => 'Reminder. Token ' + t + ' is waiting to be accepted.',
+      many: (n) => 'Reminder. ' + n + ' orders are waiting to be accepted.',
+      on: 'Sound and voice alerts are on.'
+    },
+    hi: {
+      order: (o, items, when) => 'नया ऑर्डर। टोकन ' + o.token + ', ' + o.customer_name + ' से। ' + items + '। ' + when + ', ' + o.spot + ' में।' + (o.note ? ' नोट: ' + o.note + '।' : ''),
+      now: 'अभी पहुँचाना है', at: (t) => t + ' पहुँचाना है',
+      one: (t) => 'याद दिलाना। टोकन ' + t + ' स्वीकार होने का इंतज़ार कर रहा है।',
+      many: (n) => 'याद दिलाना। ' + n + ' ऑर्डर स्वीकार होने का इंतज़ार कर रहे हैं।',
+      on: 'आवाज़ अलर्ट चालू हैं।'
+    }
+  };
+  const tr = () => T[S.lang] || T.en;
+  function announce(o) {
+    const wait = chime(2);
+    const items = (o.items || []).map((i) => i.qty + ' ' + i.name).join(', ');
+    const when = o.deliver_at ? tr().at(spokenTime(o.deliver_at)) : tr().now;
+    setTimeout(() => say(tr().order(o, items, when)), wait + 200);
+  }
+  function remindWaiting() {
+    const waiting = S.orders.filter((o) => o.status === 'new' && Date.now() - new Date(o.created_at).getTime() > 60000);
+    if (!waiting.length || !S.sound) return;
+    const wait = chime(1);
+    setTimeout(() => say(waiting.length === 1 ? tr().one(waiting[0].token) : tr().many(waiting.length)), wait + 200);
+  }
+  async function keepAwake() {
+    try { if ('wakeLock' in navigator) { wakeLock = await navigator.wakeLock.request('screen'); } } catch (e) {}
+  }
+  function startAlerts() {
+    try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { toast('Sound is not supported on this phone'); return; }
+    S.sound = true; keepAwake();
+    if (window.speechSynthesis) {
+      speechSynthesis.getVoices();
+      try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); speechSynthesis.resume(); } catch (e) {}
+    } else if (S.voice) toast('This browser has no voice. Open Foodsters in Chrome for spoken alerts.');
+    clearInterval(remindT); remindT = setInterval(remindWaiting, 60000);
+    const wait = chime(1);
+    setTimeout(() => say(tr().on), wait + 200);
+  }
+  const beep = () => chime(2);
   // ---------- image compression ----------
   function compress(file) {
     return new Promise((res, rej) => {
@@ -218,7 +281,8 @@
   function vendorQueue() {
     const open = S.orders.filter((o) => ['new', 'accepted', 'preparing', 'ready'].includes(o.status));
     let html = '<div class="row"><span class="small muted">Live orders, oldest first</span>' +
-      (S.sound ? '<span class="chip c-ready">Sound on</span>' : '<button class="btn" data-act="sound">Turn on sound alerts</button>') + '</div>';
+      (S.sound ? '<span class="chip c-ready">Alerts on</span>' : '<button class="btn primary" data-act="sound">Turn on alerts</button>') + '</div>' +
+      '<div class="row wrap" style="justify-content:flex-start"><button class="btn ghost" data-act="voice">' + (S.voice ? 'Voice: on' : 'Voice: off') + '</button><button class="btn ghost" data-act="lang">' + (S.lang === 'hi' ? 'भाषा: हिंदी' : 'Language: English') + '</button><button class="btn ghost" data-act="testalert">Test alert</button></div>';
     if (!open.length) return html + '<div class="center muted">No open orders. New ones appear here automatically.</div>';
     return html + open.map((o) => {
       const rej = S.rejecting === o.id;
@@ -398,7 +462,18 @@
       if (miss) toast(miss + ' item' + (miss > 1 ? 's are' : ' is') + ' not available today');
       S.tab = 'cart'; render();
     },
-    sound() { try { actx = new (window.AudioContext || window.webkitAudioContext)(); S.sound = true; beep(); } catch (e) { toast('Sound not supported on this phone'); } render(); },
+    sound() { startAlerts(); render(); },
+    voice() { S.voice = !S.voice; localStorage.setItem('fs_voice', S.voice ? 'on' : 'off'); if (window.speechSynthesis) speechSynthesis.cancel(); render(); },
+    lang() {
+      S.lang = S.lang === 'hi' ? 'en' : 'hi'; localStorage.setItem('fs_lang', S.lang);
+      if (window.speechSynthesis) { speechSynthesis.cancel(); if (S.lang === 'hi' && !speechSynthesis.getVoices().some((x) => /^hi/i.test(x.lang))) toast('No Hindi voice found on this device. Install Hindi in the phone\'s text-to-speech settings.'); }
+      render();
+    },
+    testalert() {
+      if (!S.sound) startAlerts();
+      announce({ token: 24, customer_name: 'Priya', items: [{ qty: 2, name: 'Masala Chai' }, { qty: 1, name: 'Vada Pav' }], deliver_at: null, spot: 'Staff Room', note: '' });
+      render();
+    },
     accept(d) { return setOrder(d.id, { status: 'accepted' }); },
     reject(d) { S.rejecting = Number(d.id); render(); },
     rejectno() { S.rejecting = null; render(); },
@@ -526,7 +601,7 @@
     else if (k === 'mode') { S.mode = v; S.tab = null; S.shotUrls = {}; window.scrollTo(0, 0); await refresh(); }
     else if (k === 'role') { const { error } = await sb.from('profiles').update({ role: v }).eq('id', e.target.dataset.id); if (error) fail(error); else toast('Role updated'); await loadPeople(); render(); }
   });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && S.profile) refresh(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && S.profile) { refresh(); if (S.sound) keepAwake(); } });
 
   // ---------- start ----------
   async function onSession(session) {
