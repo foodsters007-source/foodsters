@@ -30,10 +30,11 @@
     cart: JSON.parse(localStorage.getItem('fs_cart') || '{}'),
     spot: localStorage.getItem('fs_spot') || '', when: 'now', later: '', pay: 'cash', note: '',
     shotFile: null, shotName: '', busy: false, otpSent: false, loginEmail: '', resendAt: 0,
-    rejecting: null, shotUrls: {}, sound: false, voice: localStorage.getItem('fs_voice') !== 'off', lang: localStorage.getItem('fs_lang') || 'en'
+    rejecting: null, shotUrls: {}, pick: null, sound: false, voice: localStorage.getItem('fs_voice') !== 'off', lang: localStorage.getItem('fs_lang') || 'en'
   };
   const saveCart = () => localStorage.setItem('fs_cart', JSON.stringify(S.cart));
-  const isAvail = (m) => m.active && m.unavailable_on !== today();
+  const isAvail = (m) => m.active && m.available_on === today();
+  const menuOpenToday = () => S.menu.some(isAvail);
 
   // ---------- data ----------
   async function loadCommon() {
@@ -190,7 +191,7 @@
         [['staff', 'Order food'], ['vendor', 'Canteen view'], ['admin', 'Admin']].map((m) => '<option value="' + m[0] + '"' + (S.mode === m[0] ? ' selected' : '') + '>' + m[1] + '</option>').join('') + '</select>'
       : '';
     return '<div class="top' + (dark ? ' dark' : '') + '"><div><div class="brand">Foodsters</div><div class="who">' + esc(p.name || p.email || '') + '</div></div>' +
-      '<div class="row">' + sw + '<button class="btn ghost" data-act="signout" style="min-height:38px' + (dark ? ';color:#fff;border-color:#57534E' : '') + '">Sign out</button></div></div>';
+      '<div class="row">' + sw + '<button class="btn ghost" data-act="signout" style="min-height:38px' + (dark ? ';color:#fff;border-color:#57534E;background:transparent' : '') + '">Sign out</button></div></div>';
   }
   function tabbar(tabs) {
     return '<nav class="bar"><div class="in">' + tabs.map((t) => '<button class="tab' + (S.tab === t[0] ? ' on' : '') + '" data-act="tab" data-v="' + t[0] + '">' + t[1] + '</button>').join('') + '</div></nav>';
@@ -222,14 +223,14 @@
   }
   function staffMenu() {
     if (!S.menu.length) return '<div class="center muted">The menu hasn\'t been added yet.</div>';
+    if (!menuOpenToday()) return '<div class="center"><div class="bold" style="font-size:17px">Today\'s menu isn\'t ready yet</div><div class="muted" style="margin-top:6px">The canteen will open it soon. This page updates by itself.</div></div>';
     let html = '', cat = null;
-    S.menu.filter((m) => m.active).forEach((m) => {
+    S.menu.filter(isAvail).forEach((m) => {
       if (m.category !== cat) { cat = m.category; html += '<h3>' + esc(cat) + '</h3>'; }
-      const q = S.cart[m.id] || 0, av = isAvail(m);
-      html += '<div class="card"><div class="row"><div><div class="bold' + (av ? '' : ' out') + '">' + esc(m.name) + '</div><div class="small muted">' + rs(m.price) + '</div></div>' +
-        (!av ? '<span class="chip" style="background:var(--soft);color:var(--muted)">Not available today</span>'
-          : q === 0 ? '<button class="btn" data-act="add" data-id="' + m.id + '">Add</button>'
-            : '<div class="stepper"><button data-act="sub" data-id="' + m.id + '" aria-label="Remove one">−</button><b style="min-width:18px;text-align:center">' + q + '</b><button data-act="add" data-id="' + m.id + '" aria-label="Add one">+</button></div>') +
+      const q = S.cart[m.id] || 0;
+      html += '<div class="card"><div class="row"><div><div class="bold">' + esc(m.name) + '</div><div class="small muted">' + rs(m.price) + '</div></div>' +
+        (q === 0 ? '<button class="btn" data-act="add" data-id="' + m.id + '">Add</button>'
+          : '<div class="stepper"><button data-act="sub" data-id="' + m.id + '" aria-label="Remove one">−</button><b style="min-width:18px;text-align:center">' + q + '</b><button data-act="add" data-id="' + m.id + '" aria-label="Add one">+</button></div>') +
         '</div></div>';
     });
     const lines = cartLines(), n = lines.reduce((a, l) => a + l.qty, 0), tot = lines.reduce((a, l) => a + l.sum, 0);
@@ -280,7 +281,7 @@
   // ----- vendor -----
   function vendorQueue() {
     const open = S.orders.filter((o) => ['new', 'accepted', 'preparing', 'ready'].includes(o.status));
-    let html = '<div class="row"><span class="small muted">Live orders, oldest first</span>' +
+    let html = (menuOpenToday() ? '' : '<div class="card new-order"><div class="bold">Today\'s menu isn\'t open yet</div><div class="small muted">Staff can\'t order until you set it.</div><button class="btn primary" data-act="tab" data-v="vmenu">Set today\'s menu</button></div>') + '<div class="row"><span class="small muted">Live orders, oldest first</span>' +
       (S.sound ? '<span class="chip c-ready">Alerts on</span>' : '<button class="btn primary" data-act="sound">Turn on alerts</button>') + '</div>' +
       '<div class="row wrap" style="justify-content:flex-start"><button class="btn ghost" data-act="voice">' + (S.voice ? 'Voice: on' : 'Voice: off') + '</button><button class="btn ghost" data-act="lang">' + (S.lang === 'hi' ? 'भाषा: हिंदी' : 'Language: English') + '</button><button class="btn ghost" data-act="testalert">Test alert</button></div>';
     if (!open.length) return html + '<div class="center muted">No open orders. New ones appear here automatically.</div>';
@@ -317,12 +318,30 @@
       g[sp].map((o) => '<div class="row small"><span>#' + o.token + ' ' + esc(o.customer_name) + ' — ' + esc(itemsText(o.items)) + '</span><b style="white-space:nowrap">' + (o.pay === 'upi' ? (o.paid ? 'UPI paid ' : 'UPI unconfirmed ') : 'Collect ') + rs(o.total) + '</b></div>').join('') +
       '<button class="btn ok" data-act="deliverall" data-v="' + esc(sp) + '">Mark all delivered</button></div>').join('');
   }
+  function lastDayIds() {
+    const past = S.menu.filter((m) => m.active && m.available_on && m.available_on < today()).map((m) => m.available_on).sort();
+    const last = past[past.length - 1];
+    return last ? S.menu.filter((m) => m.active && m.available_on === last).map((m) => m.id) : [];
+  }
   function vendorMenu() {
     const items = S.menu.filter((m) => m.active);
     if (!items.length) return '<div class="center muted">No menu items yet. The admin adds them.</div>';
-    return '<div class="small muted">Tap to mark what\'s not available today. Everything comes back automatically tomorrow.</div><div class="card">' +
-      items.map((m) => { const av = isAvail(m); return '<div class="row" style="border-bottom:1px solid var(--soft);padding-bottom:8px"><div><div class="bold" style="font-weight:500">' + esc(m.name) + '</div><div class="small muted">' + rs(m.price) + '</div></div>' +
-        '<button class="btn ' + (av ? 'ok' : 'ghost') + '" style="min-width:150px" data-act="avail" data-id="' + m.id + '" data-v="' + (av ? '0' : '1') + '">' + (av ? 'Available' : 'Not available today') + '</button></div>'; }).join('') + '</div>';
+    const open = menuOpenToday();
+    if (!S.pick) S.pick = new Set(open ? items.filter(isAvail).map((m) => m.id) : lastDayIds());
+    const n = S.pick.size;
+    let html = open
+      ? '<div class="note" style="background:#DCFCE7;color:#166534">Today\'s menu is open. Untick anything that runs out, then tap Update.</div>'
+      : '<div class="card new-order"><div class="bold" style="font-size:17px">Good morning! Set today\'s menu</div><div class="small muted">Staff can\'t order until you open it. Tick what you\'re making today.</div></div>';
+    html += '<div class="row wrap" style="justify-content:flex-start"><button class="btn ghost" data-act="picklast">Same as last time</button><button class="btn ghost" data-act="pickall">Select all</button><button class="btn ghost" data-act="picknone">Clear</button></div>';
+    let cat = null; html += '<div class="card">';
+    items.forEach((m) => {
+      if (m.category !== cat) { cat = m.category; html += '<div class="small muted bold" style="margin-top:6px">' + esc(cat) + '</div>'; }
+      const on = S.pick.has(m.id);
+      html += '<label class="row" style="border-bottom:1px solid var(--soft);padding:6px 0;cursor:pointer"><span><span style="font-weight:500">' + esc(m.name) + '</span> <span class="small muted">' + rs(m.price) + '</span></span>' +
+        '<input type="checkbox" data-change="pick" data-id="' + m.id + '"' + (on ? ' checked' : '') + ' style="width:24px;height:24px;min-height:0"></label>';
+    });
+    html += '</div><div class="float"><button class="btn ok big" data-act="savemenu"><span>' + (open ? 'Update today\'s menu' : 'Open today\'s menu') + '</span><span>' + n + ' item' + (n === 1 ? '' : 's') + '</span></button></div>';
+    return html;
   }
   function vendorToday() {
     const done = S.orders.filter((o) => o.status === 'delivered');
@@ -371,7 +390,7 @@
   // ---------- render ----------
   const TABS = {
     staff: [['menu', 'Menu'], ['orders', 'My orders']],
-    vendor: [['queue', 'Orders'], ['kitchen', 'Kitchen'], ['delivery', 'Delivery'], ['vmenu', 'Menu'], ['today', 'Today']],
+    vendor: [['queue', 'Orders'], ['kitchen', 'Kitchen'], ['delivery', 'Delivery'], ['vmenu', 'Today\'s menu'], ['today', 'Today']],
     admin: [['items', 'Items'], ['spots', 'Spots'], ['settings', 'Settings'], ['people', 'People']]
   };
   function render() {
@@ -424,7 +443,7 @@
       if (error) return fail(error);
       S.profile.name = n; render();
     },
-    tab(d) { S.tab = d.v; window.scrollTo(0, 0); render(); },
+    tab(d) { S.tab = d.v; if (d.v === 'vmenu') S.pick = null; window.scrollTo(0, 0); render(); },
     add(d) { S.cart[d.id] = (S.cart[d.id] || 0) + 1; saveCart(); render(); },
     sub(d) { S.cart[d.id] = Math.max(0, (S.cart[d.id] || 0) - 1); if (!S.cart[d.id]) delete S.cart[d.id]; saveCart(); render(); },
     when(d) { S.when = d.v; render(); },
@@ -490,6 +509,18 @@
       const ids = S.orders.filter((o) => o.status === 'ready' && o.spot === d.v).map((o) => o.id);
       const { error } = await sb.from('orders').update({ status: 'delivered', updated_at: new Date().toISOString() }).in('id', ids);
       if (error) return fail(error); await loadOrders(); render();
+    },
+    picklast() { S.pick = new Set(lastDayIds()); if (!S.pick.size) toast('No earlier menu found. Tick items yourself.'); render(); },
+    pickall() { S.pick = new Set(S.menu.filter((m) => m.active).map((m) => m.id)); render(); },
+    picknone() { S.pick = new Set(); render(); },
+    async savemenu() {
+      const ids = Array.from(S.pick || []);
+      if (!ids.length && !confirmSafe('Close the menu for today?')) return;
+      const { error } = await sb.rpc('set_today_menu', { p_ids: ids });
+      if (error) return fail(error);
+      await loadCommon(); S.pick = null;
+      toast(ids.length ? 'Today\'s menu is open: ' + ids.length + ' items' : 'Menu closed for today');
+      S.tab = 'queue'; render();
     },
     async avail(d) { const { error } = await sb.rpc('set_item_today', { p_id: Number(d.id), p_available: d.v === '1' }); if (error) return fail(error); await loadCommon(); render(); },
     async additem() {
@@ -594,7 +625,8 @@
   document.addEventListener('change', async (e) => {
     const k = e.target.dataset && e.target.dataset.change; if (!k) return;
     const v = e.target.value;
-    if (k === 'spot') { S.spot = v; localStorage.setItem('fs_spot', v); }
+    if (k === 'pick') { const id = Number(e.target.dataset.id); if (!S.pick) S.pick = new Set(); if (e.target.checked) S.pick.add(id); else S.pick.delete(id); render(); }
+    else if (k === 'spot') { S.spot = v; localStorage.setItem('fs_spot', v); }
     else if (k === 'later') S.later = v;
     else if (k === 'shot') { const f = e.target.files[0]; if (f) { S.shotFile = f; S.shotName = f.name; render(); } }
     else if (k === 'excel') { const f = e.target.files[0]; if (f) importExcel(f); e.target.value = ''; }
@@ -612,6 +644,7 @@
     S.profile = data || { id: session.user.id, email: session.user.email, role: 'staff', name: '' };
     S.mode = S.profile.role; S.tab = null;
     subscribe(); await refresh();
+    if (S.mode === 'vendor' && S.menu.length && !menuOpenToday()) { S.tab = 'vmenu'; render(); }
   }
   sb.auth.onAuthStateChange((ev, session) => {
     if (ev === 'SIGNED_IN' || ev === 'SIGNED_OUT' || ev === 'INITIAL_SESSION') {
