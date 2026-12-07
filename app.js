@@ -30,7 +30,7 @@
     cart: JSON.parse(localStorage.getItem('fs_cart') || '{}'),
     spot: localStorage.getItem('fs_spot') || '', when: 'now', later: '', pay: 'cash', note: '',
     shotFile: null, shotName: '', busy: false, otpSent: false, loginEmail: '', resendAt: 0,
-    rejecting: null, shotUrls: {}, pick: null, lunchDays: [], bills: [], myMonthly: [], unpaid: [], monthOrders: [], monthDays: [], lunchMonth: null, lunchSel: null, lunchSpot: '', billMonth: null, anim: null, lunchDish: null, sound: false, voice: localStorage.getItem('fs_voice') !== 'off', lang: localStorage.getItem('fs_lang') || 'en'
+    rejecting: null, shotUrls: {}, pick: null, lunchDays: [], bills: [], myMonthly: [], unpaid: [], monthOrders: [], monthDays: [], lunchMonth: null, lunchSel: null, lunchSpot: '', billMonth: null, anim: null, lunchDish: null, qview: 'open', accDate: null, accOrders: [], sound: false, voice: localStorage.getItem('fs_voice') !== 'off', lang: localStorage.getItem('fs_lang') || 'en'
   };
   const monthOf = (d) => d.slice(0, 7);
   const addMonths = (m, n) => { const [y, mo] = m.split('-').map(Number); const d = new Date(Date.UTC(y, mo - 1 + n, 1)); return d.toISOString().slice(0, 7); };
@@ -98,6 +98,9 @@
       S.lunchDays = ld.data || []; S.unpaid = (up.data || []).filter((o) => o.pay !== 'monthly');
       S.monthOrders = (mo.data || []).filter(liveOrder); S.monthDays = md.data || []; S.bills = b.data || [];
       if (S.mode === 'vendor') S.people = pp.data || [];
+      const ad = S.accDate || today();
+      if (ad === today()) S.accOrders = S.orders;
+      else { const r = await sb.from('orders').select('*').eq('order_date', ad).order('token', { ascending: true }); if (r.error) throw r.error; S.accOrders = r.data || []; }
     }
   }
   async function refresh() {
@@ -413,6 +416,9 @@
     let html = (menuOpenToday() ? '' : '<div class="card new-order"><div class="bold">Today\'s menu isn\'t open yet</div><div class="small muted">Staff can\'t order until you set it.</div><button class="btn primary" data-act="tab" data-v="vmenu">Set today\'s menu</button></div>') + '<div class="row"><span class="small muted">Live orders, oldest first</span>' +
       (S.sound ? '<span class="chip c-ready">Alerts on</span>' : '<button class="btn primary" data-act="sound">Turn on alerts</button>') + '</div>' +
       '<div class="row wrap" style="justify-content:flex-start"><button class="btn ghost" data-act="voice">' + (S.voice ? 'Voice: on' : 'Voice: off') + '</button><button class="btn ghost" data-act="lang">' + (S.lang === 'hi' ? 'भाषा: हिंदी' : 'Language: English') + '</button><button class="btn ghost" data-act="testalert">Test alert</button></div>';
+    const doneList = S.orders.filter((o) => !['new', 'accepted', 'preparing', 'ready'].includes(o.status));
+    html += '<div class="pills"><button class="btn' + (S.qview === 'open' ? ' on' : ' ghost') + '" data-act="qview" data-v="open">Open (' + open.length + ')</button><button class="btn' + (S.qview === 'done' ? ' on' : ' ghost') + '" data-act="qview" data-v="done">Done today (' + doneList.length + ')</button></div>';
+    if (S.qview === 'done') return html + vendorDone(doneList);
     if (!open.length) return html + '<div class="center muted">No open orders. New ones appear here automatically.</div>';
     return html + open.map((o) => {
       const rej = S.rejecting === o.id;
@@ -434,6 +440,27 @@
           : (NEXT[o.status] ? '<button class="btn primary" data-act="next" data-id="' + o.id + '">' + NEXT[o.status][1] + '</button>' : '')) +
         '</div>';
     }).join('');
+  }
+  function payState(o) {
+    if (o.status === 'rejected' || o.status === 'cancelled') return ['—', 'c-cancelled'];
+    if (o.pay === 'monthly') return ['Monthly bill', 'c-accepted'];
+    if (o.paid) return [(o.pay === 'upi' ? 'UPI' : 'Cash') + ' paid', 'c-delivered'];
+    return [(o.pay === 'upi' ? 'UPI' : 'Cash') + ' unpaid', 'c-new'];
+  }
+  function txRow(o, actions) {
+    const ps = payState(o), dead = o.status === 'rejected' || o.status === 'cancelled';
+    return '<div class="card" style="gap:6px' + (dead ? ';opacity:.6' : '') + '"><div class="row"><span><span class="token" style="font-size:18px">#' + o.token + '</span> <b>' + esc(o.customer_name) + '</b></span><b>' + rs(o.total) + '</b></div>' +
+      '<div class="small">' + esc(itemsText(o.items)) + '</div>' +
+      '<div class="row wrap" style="justify-content:flex-start;gap:6px"><span class="chip c-' + o.status + '">' + (o.status === 'delivered' ? 'Delivered' : (STATUS[o.status] || o.status)) + '</span><span class="chip ' + ps[1] + '">' + ps[0] + '</span><span class="small muted">' + timeOf(o.created_at) + ' · ' + esc(o.spot) + '</span></div>' +
+      (o.status === 'rejected' && o.reject_reason ? '<div class="small muted">Reason: ' + esc(o.reject_reason) + '</div>' : '') +
+      (actions && !dead && o.pay !== 'monthly' && !o.paid ? '<div class="pills">' + (o.screenshot_path ? '<button class="btn ghost" data-act="viewshot3" data-id="' + o.id + '">' + (S.shotUrls[o.id] ? 'Hide screenshot' : 'View screenshot') + '</button>' : '') + '<button class="btn ok" data-act="paid2" data-id="' + o.id + '">Mark paid</button></div>' : '') +
+      (S.shotUrls[o.id] ? '<img class="shot" alt="Payment screenshot" src="' + esc(S.shotUrls[o.id]) + '">' : '') + '</div>';
+  }
+  function vendorDone(list) {
+    if (!list.length) return '<div class="center muted">No delivered orders yet today.</div>';
+    const del = list.filter((o) => o.status === 'delivered').slice().reverse(), dead = list.filter((o) => o.status !== 'delivered');
+    return (del.length ? '<h3>Delivered (' + del.length + ')</h3>' + del.map((o) => txRow(o, true)).join('') : '') +
+      (dead ? (dead.length ? '<h3>Rejected or cancelled (' + dead.length + ')</h3>' + dead.map((o) => txRow(o, false)).join('') : '') : '');
   }
   function vPay(o) {
     if (o.pay === 'monthly') return 'Monthly bill';
@@ -479,7 +506,12 @@
       html += '<label class="row" style="border-bottom:1px solid var(--soft);padding:6px 0;cursor:pointer"><span><span style="font-weight:500">' + esc(m.name) + '</span> <span class="small muted">' + rs(m.price) + '</span></span>' +
         '<input type="checkbox" data-change="pick" data-id="' + m.id + '"' + (on ? ' checked' : '') + ' style="width:24px;height:24px;min-height:0"></label>';
     });
-    html += '</div><div class="float"><button class="btn ok big" data-act="savemenu"><span>' + (open ? 'Update today\'s menu' : 'Open today\'s menu') + '</span><span>' + n + ' item' + (n === 1 ? '' : 's') + '</span></button></div>';
+    const cats = Array.from(new Set(S.menu.map((m) => m.category).filter(Boolean)));
+    html += '</div><div class="card"><div class="bold">Add a new item</div><div class="small muted">It goes on today\'s menu straight away and stays in the list for later days.</div>' +
+      '<div class="grid2"><input id="vni" type="text" placeholder="Item name" aria-label="New item name"><input id="vnp" type="number" min="0" inputmode="numeric" placeholder="Price ₹" aria-label="Price"></div>' +
+      '<input id="vnc" type="text" list="vcats" placeholder="Category, e.g. Snacks or Lunch" aria-label="Category"><datalist id="vcats">' + cats.map((c) => '<option value="' + esc(c) + '">').join('') + '</datalist>' +
+      '<button class="btn primary" data-act="vadditem">Add to today\'s menu</button></div>';
+    html += '<div style="height:70px"></div><div class="float"><button class="btn ok big" data-act="savemenu"><span>' + (open ? 'Update today\'s menu' : 'Open today\'s menu') + '</span><span>' + n + ' item' + (n === 1 ? '' : 's') + '</span></button></div>';
     return html;
   }
   function vendorToday() {
@@ -513,12 +545,36 @@
       g[sp].map((d) => { const o = lo[d.user_id]; return '<div class="row small" style="border-bottom:1px solid var(--soft);padding-bottom:6px"><span style="font-weight:500">' + esc(personName(d.user_id)) + '</span>' +
         (o ? '<span>' + esc(itemsText(o.items)) + ' <span class="chip c-' + o.status + '">' + (VSTATUS[o.status] || o.status) + '</span></span>' : '<span class="chip c-new">Not chosen yet</span>') + '</div>'; }).join('') + '</div>').join('');
   }
+  function addDays(d, n) { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); }
+  function dayAccounts(list) {
+    const live = list.filter(liveOrder), del = live.filter((o) => o.status === 'delivered');
+    const pick = (f) => { const l = live.filter(f); return [l.length, l.reduce((a, o) => a + o.total, 0)]; };
+    return {
+      placed: live.length, delivered: del.length, sales: del.reduce((a, o) => a + o.total, 0),
+      cash: pick((o) => o.pay === 'cash' && o.paid), upi: pick((o) => o.pay === 'upi' && o.paid),
+      unpaid: pick((o) => o.status === 'delivered' && o.pay !== 'monthly' && !o.paid),
+      monthly: pick((o) => o.pay === 'monthly'),
+      open: pick((o) => o.status !== 'delivered'),
+      dead: list.length - live.length
+    };
+  }
   function vendorMoney() {
-    const done = S.orders.filter((o) => o.status === 'delivered'), sum = (l) => l.reduce((a, o) => a + o.total, 0);
-    const bm = S.billMonth || monthOf(today());
-    let html = '<h3>Today</h3><div class="grid2">' +
-      [['Orders delivered', done.length], ['Total sales', rs(sum(done))], ['Collected', rs(sum(done.filter((o) => o.paid && o.pay !== 'monthly')))], ['On monthly bills', rs(sum(done.filter((o) => o.pay === 'monthly')))]]
-        .map((x) => '<div class="card"><div class="small muted">' + x[0] + '</div><div class="stat">' + x[1] + '</div></div>').join('') + '</div>';
+    const bm = S.billMonth || monthOf(today()), ad = S.accDate || today(), a = dayAccounts(S.accOrders);
+    const box = (label, main, sub, tone) => '<div class="card" style="gap:2px' + (tone ? ';border:1px solid ' + tone : '') + '"><div class="small muted">' + label + '</div><div class="stat" style="font-size:24px">' + main + '</div>' + (sub ? '<div class="small muted">' + sub + '</div>' : '') + '</div>';
+    let html = '<h3>Daily accounts</h3><div class="row" style="gap:8px"><button class="btn ghost" data-act="accday" data-v="-1" aria-label="Previous day">‹</button>' +
+      '<input id="accd" type="date" data-change="accdate" value="' + ad + '" max="' + today() + '" style="flex:1" aria-label="Day">' +
+      '<button class="btn ghost" data-act="accday" data-v="1" aria-label="Next day"' + (ad >= today() ? ' disabled' : '') + '>›</button></div>' +
+      '<div class="small muted">' + (ad === today() ? 'Today' : niceDate(ad)) + ' · ' + a.placed + ' order' + (a.placed === 1 ? '' : 's') + ' placed, ' + a.delivered + ' delivered</div>' +
+      '<div class="grid2">' +
+      box('Total sales', rs(a.sales), a.delivered + ' delivered') +
+      box('Cash received', rs(a.cash[1]), a.cash[0] + ' order' + (a.cash[0] === 1 ? '' : 's'), '#86EFAC') +
+      box('UPI received', rs(a.upi[1]), a.upi[0] + ' order' + (a.upi[0] === 1 ? '' : 's'), '#86EFAC') +
+      box('Unpaid', rs(a.unpaid[1]), a.unpaid[0] + ' order' + (a.unpaid[0] === 1 ? '' : 's'), a.unpaid[0] ? '#FDBA74' : '') +
+      box('Monthly lunch', rs(a.monthly[1]), a.monthly[0] + ' lunch' + (a.monthly[0] === 1 ? '' : 'es')) +
+      box('Not delivered yet', rs(a.open[1]), a.open[0] + ' open · ' + a.dead + ' rejected/cancelled') +
+      '</div>' +
+      '<div class="row wrap"><span class="bold">All transactions (' + S.accOrders.length + ')</span><button class="btn ghost" data-act="dayxl">Download day as Excel</button></div>' +
+      (S.accOrders.length ? S.accOrders.slice().reverse().map((o) => txRow(o, true)).join('') : '<div class="small muted">No orders on this day.</div>');
     html += '<h3>Pending payments (' + S.unpaid.length + ')</h3>';
     html += S.unpaid.length ? S.unpaid.map((o) => '<div class="card"><div class="row"><span><b>' + esc(o.customer_name) + '</b> <span class="small muted">#' + o.token + ' · ' + (o.order_date === today() ? 'Today' : niceDate(o.order_date)) + '</span></span><b>' + rs(o.total) + '</b></div>' +
       '<div class="small muted">' + esc(itemsText(o.items)) + ' · ' + vPay(o) + '</div>' +
@@ -712,6 +768,35 @@
       await loadOrders(); await loadExtra(); showAnim('placed', data.token);
     },
     closeanim() { S.anim = null; render(); },
+    qview(d) { S.qview = d.v; render(); },
+    async accday(d) { S.accDate = addDays(S.accDate || today(), Number(d.v)); if (S.accDate > today()) S.accDate = today(); S.shotUrls = {}; await loadExtra(); render(); },
+    async viewshot3(d) {
+      if (S.shotUrls[d.id]) { delete S.shotUrls[d.id]; return render(); }
+      const o = byId(S.accOrders, d.id) || byId(S.orders, d.id); if (!o || !o.screenshot_path) return toast('No screenshot');
+      const { data, error } = await sb.storage.from('screenshots').createSignedUrl(o.screenshot_path, 600);
+      if (error) return fail(error); S.shotUrls[d.id] = data.signedUrl; render();
+    },
+    dayxl() {
+      if (!window.XLSX) return toast('Excel tool still loading, try again');
+      const ad = S.accDate || today(), a = dayAccounts(S.accOrders);
+      if (!S.accOrders.length) return toast('No orders on this day');
+      const rows = S.accOrders.map((o) => ({ Token: o.token, Time: timeOf(o.created_at), Name: o.customer_name, Items: itemsText(o.items), Amount: o.total,
+        Payment: payLabel(o), Paid: o.pay === 'monthly' ? 'Monthly bill' : (o.paid ? 'Yes' : 'No'), Status: o.status === 'delivered' ? 'Delivered' : STATUS[o.status], Spot: o.spot, Note: o.note || '' }));
+      const summary = [['Total sales (delivered)', a.sales], ['Cash received', a.cash[1]], ['UPI received', a.upi[1]], ['Unpaid', a.unpaid[1]], ['Monthly lunch', a.monthly[1]], ['Not delivered', a.open[1]], ['Orders placed', a.placed], ['Rejected/cancelled', a.dead]].map((r) => ({ Item: r[0], Value: r[1] }));
+      const wb = window.XLSX.utils.book_new();
+      window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.json_to_sheet(summary), 'Summary');
+      window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.json_to_sheet(rows), 'Transactions');
+      window.XLSX.writeFile(wb, 'Foodsters-' + ad + '.xlsx');
+    },
+    async vadditem() {
+      const name = document.getElementById('vni').value.trim(), price = parseInt(document.getElementById('vnp').value, 10), cat = document.getElementById('vnc').value.trim();
+      if (!name) return toast('Enter the item name');
+      if (isNaN(price) || price < 0) return toast('Enter the price');
+      const { data, error } = await sb.rpc('vendor_add_item', { p_name: name, p_price: price, p_category: cat });
+      if (error) return fail(error);
+      await loadCommon(); if (S.pick) S.pick.add(Number(data));
+      toast(name + ' added to today\'s menu'); render();
+    },
     impapply() { return applyImport(); },
     impcancel() { S.imp = null; render(); },
 
@@ -885,6 +970,7 @@
     if (k === 'pick') { const id = Number(e.target.dataset.id); if (!S.pick) S.pick = new Set(); if (e.target.checked) S.pick.add(id); else S.pick.delete(id); render(); }
     else if (k === 'spot') { S.spot = v; localStorage.setItem('fs_spot', v); }
     else if (k === 'lspot') { S.lunchSpot = v; }
+    else if (k === 'accdate') { S.accDate = v && v <= today() ? v : today(); S.shotUrls = {}; try { await loadExtra(); } catch (er) { fail(er); } render(); }
     else if (k === 'dish') { S.lunchDish = Number(v); }
     else if (k === 'billmonth') { S.billMonth = v || null; S.shotUrls = {}; try { await loadExtra(); } catch (er) { fail(er); } render(); }
     else if (k === 'latershot' || k === 'billshot') {

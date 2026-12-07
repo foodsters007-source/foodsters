@@ -102,6 +102,9 @@ Tell the vendor his morning routine:
 - **Staff → Lunch tab:** tap the days they want lunch for the month (changeable until the day before) and choose a delivery spot. On a lunch day they pick one dish; it goes on their monthly bill.
 - **Vendor → Lunch tab:** today's lunch list by spot, who still hasn't chosen, dish totals, and tomorrow's count.
 - **Vendor → Money tab:** today's sales, pending payments (Mark paid), and each person's monthly lunch bill (Mark paid / view screenshot).
+- **Vendor → Orders → Done today:** every delivered order today with its payment status and Mark paid.
+- **Vendor → Money → Daily accounts:** pick any day to see total sales, cash received, UPI received, unpaid, monthly lunch and all transactions; download the day as Excel.
+- **Vendor → Menu → Add a new item:** the vendor can add a dish himself; it goes on today's menu immediately.
 - **UPI pay later:** staff can order by UPI without a screenshot and upload it later from My orders. When the vendor delivers he taps **Delivered & paid** or **Delivered, pay later**.
 
 ## What it costs
