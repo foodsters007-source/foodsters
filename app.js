@@ -314,7 +314,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
           '<div class="row"><button class="btn ghost" data-act="relogin">Change email</button><button class="btn ghost" data-act="resend"' + (S.resendAt > Date.now() ? ' disabled' : '') + '>Resend code</button></div>'
         : '<div class="field"><label for="em">Your email</label><input id="em" type="email" autocomplete="email" placeholder="name@school.com"></div>' +
           '<button class="btn primary big" data-act="login"' + (S.busy ? ' disabled' : '') + '>' + (S.busy ? 'Sending…' : 'Email me a code') + '</button>') +
-      '</main>';
+      '<div class="small muted" style="text-align:center">Foodsters · ' + APP_VERSION + '</div></main>';
   }
   function viewName() {
     return '<main class="center login" style="display:flex;flex-direction:column;gap:14px;text-align:left;max-width:400px;margin:0 auto">' +
@@ -370,15 +370,18 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       '<div class="field"><span class="label">Payment</span><div class="pills"><button class="btn' + (S.pay === 'cash' ? ' on' : '') + '" data-act="pay" data-v="cash">Cash on delivery</button>' +
       '<button class="btn' + (S.pay === 'upi' ? ' on' : '') + '" data-act="pay" data-v="upi">UPI</button></div>' +
       (S.pay === 'upi' ? '<div class="card" style="border:1px solid var(--line)"><div class="small">Pay <b>' + rs(tot) + '</b> to the canteen UPI ID below. You can upload the screenshot <b>now or later</b> from My orders.</div>' +
-        (S.settings.upi_id ? upiQR(tot, 'Foodsters order') : '<div class="small muted">The canteen hasn\'t set its UPI ID yet. Pay cash for now.</div>') +
+        upiQR(tot, 'Foodsters order') +
         '<label class="btn" for="shot" style="display:flex;align-items:center;justify-content:center;border-style:dashed">' + (S.shotName ? 'Screenshot added — tap to change' : 'Upload screenshot now (optional)') + '</label>' +
         '<input id="shot" type="file" accept="image/*" data-change="shot" style="display:none"></div>' : '') + '</div>' +
       '<div class="field"><label for="note">Note for canteen (optional)</label><textarea id="note" rows="2" maxlength="200" data-input="note" placeholder="e.g. less sugar, no onion">' + esc(S.note) + '</textarea></div>' +
       '<button class="btn primary big" data-act="place"' + (S.busy ? ' disabled' : '') + '>' + (S.busy ? 'Placing order…' : 'Place order · ' + rs(tot)) + '</button>';
   }
   // UPI payment QR (amount pre-filled) drawn on the phone; Save button for "scan from gallery"
+  const DEFAULT_UPI = 'paytm.s2h4rls@pty';  // canteen's Paytm UPI (same as the flyer); Admin → Settings overrides it
+  const upiId = () => ((S.settings && S.settings.upi_id) || '').trim() || DEFAULT_UPI;
+  const APP_VERSION = '7 Dec 2026 · v12';
   function upiLink(amount, note) {
-    const id = (S.settings.upi_id || '').trim(); if (!id) return '';
+    const id = upiId();
     return 'upi://pay?pa=' + id.replace(/[^A-Za-z0-9._@-]/g, '') + '&pn=' + encodeURIComponent('Foodsters Canteen') + (amount ? '&am=' + Number(amount).toFixed(2) : '') + '&cu=INR' + (note ? '&tn=' + encodeURIComponent(note) : '');
   }
   function upiQR(amount, note, small) {
@@ -387,8 +390,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     try { const q = qrcode(0, 'M'); q.addData(link); q.make(); url = q.createDataURL(8, 4); } catch (e) { return ''; }
     const file = 'Foodsters-pay-' + (amount || '') + '.gif';
     return '<div class="upi-qr' + (small ? ' small' : '') + '">' +
-      '<div class="upi-top"><span class="upi-amt">' + (amount ? rs(amount) : '') + '</span><span class="upi-id">UPI ID<br><b>' + esc(S.settings.upi_id) + '</b></span></div>' +
-      '<img src="' + url + '" alt="UPI payment QR code for ' + esc(S.settings.upi_id) + (amount ? ', ' + rs(amount) : '') + '" width="200" height="200">' +
+      '<div class="upi-top"><span class="upi-amt">' + (amount ? rs(amount) : '') + '</span><span class="upi-id">UPI ID<br><b>' + esc(upiId()) + '</b></span></div>' +
+      '<img src="' + url + '" alt="UPI payment QR code for ' + esc(upiId()) + (amount ? ', ' + rs(amount) : '') + '" width="200" height="200">' +
       '<div class="pills"><a class="btn ghost" href="' + url + '" download="' + file + '" style="display:inline-flex;align-items:center;justify-content:center;gap:6px;text-decoration:none">' + icon('download', 18) + ' Save QR</a><button class="btn ghost" data-act="copyupi">Copy UPI ID</button></div>' +
       '<div class="small muted" style="text-align:center">Paying on this phone? Tap <b>Save QR</b>, then in GPay, PhonePe or Paytm tap <b>Scan → upload from gallery</b>.</div></div>';
   }
@@ -400,7 +403,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     return path;
   }
   function upiBox(amount, change, id) {
-    return (S.settings.upi_id ? '<details class="upi-details"><summary>' + icon('rupee', 16) + ' Pay ' + rs(amount) + ' by UPI: show QR and UPI ID</summary>' + upiQR(amount, change === 'billshot' ? 'Foodsters lunch ' + id : 'Foodsters order', true) + '</details>' : '') +
+    return ('<details class="upi-details"><summary>' + icon('rupee', 16) + ' Pay ' + rs(amount) + ' by UPI: show QR and UPI ID</summary>' + upiQR(amount, change === 'billshot' ? 'Foodsters lunch ' + id : 'Foodsters order', true) + '</details>') +
       '<label class="btn primary" for="' + change + id + '" style="display:flex;align-items:center;justify-content:center">Upload payment screenshot</label>' +
       '<input id="' + change + id + '" type="file" accept="image/*" data-change="' + change + '" data-id="' + id + '" style="display:none">';
   }
@@ -686,8 +689,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       S.spots.map((s) => '<div class="row" style="border-bottom:1px solid var(--soft);padding-bottom:6px"><span>' + esc(s.name) + '</span><button class="btn bad" data-act="delspot" data-id="' + s.id + '">Remove</button></div>').join('') + '</div>';
   }
   function adminSettings() {
-    return '<div class="card"><h2 class="card-h"><span class="cat-ico cat-amber">' + icon('gear', 18) + '</span>Canteen settings</h2><div class="field"><label for="upi">Canteen UPI ID</label><input id="upi" type="text" value="' + esc(S.settings.upi_id) + '" placeholder="e.g. canteen@okaxis"></div>' +
-      '<button class="btn primary" data-act="savesettings">Save</button></div>' +
+    return '<div class="card"><h2 class="card-h"><span class="cat-ico cat-amber">' + icon('gear', 18) + '</span>Canteen settings</h2><div class="field"><label for="upi">Canteen UPI ID</label><input id="upi" type="text" value="' + esc(upiId()) + '" placeholder="e.g. canteen@okaxis"></div>' +
+      '<div class="small muted">Leave empty to use the canteen\'s Paytm UPI (' + DEFAULT_UPI + ').</div>' +
+      '<button class="btn primary" data-act="savesettings">Save</button><div class="small muted">App version: ' + APP_VERSION + '</div></div>' +
       '<div class="card"><h2 class="card-h"><span class="cat-ico cat-green">' + icon('list', 18) + '</span>Download orders as Excel</h2><div class="small muted">Keep a monthly copy in your Drive as a backup. Payment screenshots are deleted automatically after 30 days; order records stay.</div>' +
       '<div class="field"><label for="xm">Month</label><input id="xm" type="month" value="' + today().slice(0, 7) + '"></div>' +
       '<button class="btn primary" data-act="exportxl">Download Excel</button></div>';
@@ -763,7 +767,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     sub(d) { S.cart[d.id] = Math.max(0, (S.cart[d.id] || 0) - 1); if (!S.cart[d.id]) delete S.cart[d.id]; saveCart(); render(); },
     when(d) { S.when = d.v; render(); },
     pay(d) { S.pay = d.v; render(); },
-    copyupi() { navigator.clipboard && navigator.clipboard.writeText(S.settings.upi_id).then(() => toast('UPI ID copied')); },
+    copyupi() { navigator.clipboard && navigator.clipboard.writeText(upiId()).then(() => toast('UPI ID copied')); },
     async place() {
       const lines = cartLines(); if (!lines.length) return;
       if (!S.spot) return toast('Please choose where to deliver');
