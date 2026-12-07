@@ -100,7 +100,7 @@ a{color:var(--brand)}
 /* sign out: always readable, never white on white */
 .signout{min-height:38px;padding:0 14px;border-radius:12px;font-weight:600;cursor:pointer;background:#1C1917 !important;color:#FFFFFF !important;border:1px solid #1C1917 !important}
 .signout.dark{background:#FFFFFF !important;color:#1C1917 !important;border-color:#FFFFFF !important}
-:root{color-scheme:only light}
+:root{color-scheme:light dark;--tone-ok:#86EFAC;--tone-warn:#FDBA74}
 .daychip{display:inline-flex;align-items:center;gap:4px;background:#FFEDD5;color:#9A3412;border-radius:999px;padding:4px 4px 4px 12px;font-size:13px;font-weight:600}
 .daychip-x{width:28px;height:28px;border-radius:50%;border:0;background:#fff;color:#9A3412;cursor:pointer;font-size:12px}
 .bar .tab{font-size:12px;padding:0 2px}
@@ -178,3 +178,55 @@ h3::before{content:"";width:8px;height:8px;border-radius:50%;background:#C2410C;
 select,input,textarea{color:#1C1917;background-color:#FFFFFF}
 .top.dark select{background:#FFFFFF;color:#1C1917;border-color:#FFFFFF}
 input[type=date],input[type=month],input[type=time]{min-height:46px;border-radius:12px;border:1px solid #D6D3D1;background:#fff;padding:8px 12px;width:100%;box-sizing:border-box;font:inherit;color:#1C1917}
+.ok-note{background:#DCFCE7;color:#166534}
+
+/* ===================== Dark mode (follows the phone's setting) ===================== */
+@media (prefers-color-scheme: dark){
+  :root{--ink:#F5EFE9;--muted:#C9BFB5;--line:#3D332C;--bg:#17120F;--card:#221B17;--soft:#2B231E;--brand-dark:#FDBA74;--ok:#4ADE80;--bad:#F87171;--tone-ok:#166534;--tone-warn:#9A3412}
+  html,body{background-color:#17120F;color:#F5EFE9;background-image:radial-gradient(rgba(251,146,60,.07) 1.2px,transparent 1.4px),radial-gradient(rgba(74,222,128,.04) 1.2px,transparent 1.4px)}
+  .muted,.who,.small.muted{color:#C9BFB5}
+  .out{color:#A8998C}
+  .top{background:rgba(23,18,15,.94);border-bottom-color:#2B231E}
+  .top.dark{background:#0E0B09;border-bottom-color:#0E0B09}
+  .logo-pill,.top.dark .logo-pill{background:#FDF2E0;border-radius:12px;padding:4px 10px}
+  .login-hero .logo{background:#FDF2E0;border-radius:16px;padding:8px 12px;box-sizing:border-box}
+  .signout{background:#F5EFE9 !important;color:#17120F !important;border-color:#F5EFE9 !important}
+  .card,.login-hero{background:#221B17;border-color:#3D332C;box-shadow:0 1px 2px rgba(0,0,0,.4)}
+  .new-order{background:#2A1A10;border-color:#C2410C}
+  .note{background:#2A1A10;color:#FDBA74}
+  .ok-note{background:#052E16;color:#86EFAC}
+  .btn{background:#2B231E;color:#FDBA74;border-color:#FB923C}
+  .btn.ghost{background:#2B231E;color:#F5EFE9;border-color:#4A3F37}
+  .btn.primary,.pills .btn.on{background:#C2410C;color:#FFFFFF;border-color:#C2410C;box-shadow:none}
+  .btn.ok{background:#15803D;border-color:#15803D;color:#FFFFFF}
+  .btn.bad{background:#2B231E;color:#FCA5A5;border-color:#F87171}
+  select,input,textarea,input[type=text],input[type=email],input[type=number],input[type=date],input[type=month],input[type=time]{background:#2B231E;color:#F5EFE9;border-color:#4A3F37}
+  ::placeholder{color:#A8998C}
+  .top.dark select,.top select{background:#2B231E;color:#F5EFE9;border-color:#4A3F37}
+  .c-new{background:#431407;color:#FDBA74}.c-accepted{background:#172554;color:#93C5FD}
+  .c-preparing{background:#422006;color:#FDE047}.c-ready,.c-delivered{background:#052E16;color:#86EFAC}
+  .c-rejected,.c-cancelled{background:#450A0A;color:#FCA5A5}
+  .cat-amber{background:#451A03;color:#FCD34D}.cat-sky{background:#082F49;color:#7DD3FC}.cat-green{background:#052E16;color:#86EFAC}
+  .cat-orange{background:#431407;color:#FDBA74}.cat-rose{background:#4C0519;color:#FDA4AF}.cat-stone{background:#292524;color:#D6D3D1}
+  .cat-h,.stat,.token{color:#F5EFE9}
+  .price,h3{color:#FDBA74}
+  h3::before{background:#FB923C}
+  .card.item.in-cart{box-shadow:0 0 0 2px #FB923C}
+  .steps span{background:#3D332C}
+  .bar{background:rgba(23,18,15,.97);border-top-color:#2B231E;box-shadow:0 -4px 16px rgba(0,0,0,.4)}
+  .bar .tab{color:#C9BFB5}
+  .bar .tab.on{color:#FDBA74}
+  .bar .tab.on .tab-ico{background:#431407}
+  .cal-d{background:#2B231E;border-color:#4A3F37;color:#F5EFE9}
+  .cal-d.on{background:#C2410C;border-color:#C2410C;color:#FFFFFF}
+  .cal-d.today{outline-color:#F5EFE9}
+  .daychip{background:#431407;color:#FDBA74}
+  .daychip-x{background:#221B17;color:#FDBA74}
+  #toast{background:#F5EFE9;color:#17120F}
+  .anim-overlay{background:rgba(23,18,15,.96)}
+  .anim-label{color:#F5EFE9}
+  .hello{box-shadow:0 8px 20px rgba(0,0,0,.35)}
+  :focus-visible,.btn:focus-visible,.tab:focus-visible,.signout:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline-color:#93C5FD}
+  .shot{border-color:#3D332C}
+  table td{border-color:#2B231E}
+}

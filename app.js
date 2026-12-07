@@ -356,7 +356,7 @@
     const times = laterTimes(); if (S.when === 'later' && !times.includes(S.later)) S.later = times[0] || '';
     return '<button class="btn ghost" data-act="tab" data-v="menu" style="align-self:flex-start">Back to menu</button>' +
       '<div class="card"><h2>Your order</h2>' + lines.map((l) => '<div class="row"><span>' + l.qty + ' × ' + esc(l.m.name) + '</span><b>' + rs(l.sum) + '</b></div>').join('') +
-      '<div class="row bold" style="border-top:1px dashed #D6D3D1;padding-top:8px"><span>Total</span><span>' + rs(tot) + '</span></div></div>' +
+      '<div class="row bold" style="border-top:1px dashed var(--line);padding-top:8px"><span>Total</span><span>' + rs(tot) + '</span></div></div>' +
       '<div class="field"><label for="spot">Deliver to</label><select id="spot" data-change="spot">' +
       S.spots.map((s) => '<option' + (s.name === S.spot ? ' selected' : '') + '>' + esc(s.name) + '</option>').join('') + '</select></div>' +
       '<div class="field"><span class="label">When</span><div class="pills"><button class="btn' + (S.when === 'now' ? ' on' : '') + '" data-act="when" data-v="now">Now</button>' +
@@ -549,7 +549,7 @@
     if (!S.pick) S.pick = new Set(open ? items.filter(isAvail).map((m) => m.id) : lastDayIds());
     const n = S.pick.size;
     let html = open
-      ? '<div class="note" style="background:#DCFCE7;color:#166534">Today\'s menu is open. Untick anything that runs out, then tap Update.</div>'
+      ? '<div class="note ok-note">Today\'s menu is open. Untick anything that runs out, then tap Update.</div>'
       : '<div class="card new-order"><div class="bold" style="font-size:17px">Good morning! Set today\'s menu</div><div class="small muted">Staff can\'t order until you open it. Tick what you\'re making today.</div></div>';
     html += '<div class="row wrap" style="justify-content:flex-start"><button class="btn ghost" data-act="picklast">Same as last time</button><button class="btn ghost" data-act="pickall">Select all</button><button class="btn ghost" data-act="picknone">Clear</button></div>';
     let cat = null; html += '<div class="card">';
@@ -620,9 +620,9 @@
       '<div class="small muted">' + (ad === today() ? 'Today' : niceDate(ad)) + ' · ' + a.placed + ' order' + (a.placed === 1 ? '' : 's') + ' placed, ' + a.delivered + ' delivered</div>' +
       '<div class="grid2">' +
       box('Total sales', rs(a.sales), a.delivered + ' delivered') +
-      box('Cash received', rs(a.cash[1]), a.cash[0] + ' order' + (a.cash[0] === 1 ? '' : 's'), '#86EFAC') +
-      box('UPI received', rs(a.upi[1]), a.upi[0] + ' order' + (a.upi[0] === 1 ? '' : 's'), '#86EFAC') +
-      box('Unpaid', rs(a.unpaid[1]), a.unpaid[0] + ' order' + (a.unpaid[0] === 1 ? '' : 's'), a.unpaid[0] ? '#FDBA74' : '') +
+      box('Cash received', rs(a.cash[1]), a.cash[0] + ' order' + (a.cash[0] === 1 ? '' : 's'), 'var(--tone-ok)') +
+      box('UPI received', rs(a.upi[1]), a.upi[0] + ' order' + (a.upi[0] === 1 ? '' : 's'), 'var(--tone-ok)') +
+      box('Unpaid', rs(a.unpaid[1]), a.unpaid[0] + ' order' + (a.unpaid[0] === 1 ? '' : 's'), a.unpaid[0] ? 'var(--tone-warn)' : '') +
       box('Monthly lunch', rs(a.monthly[1]), a.monthly[0] + ' lunch' + (a.monthly[0] === 1 ? '' : 'es')) +
       box('Not delivered yet', rs(a.open[1]), a.open[0] + ' open · ' + a.dead + ' rejected/cancelled') +
       '</div>' +
