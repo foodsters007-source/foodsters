@@ -30,7 +30,7 @@
     cart: JSON.parse(localStorage.getItem('fs_cart') || '{}'),
     spot: localStorage.getItem('fs_spot') || '', when: 'now', later: '', pay: 'cash', note: '',
     shotFile: null, shotName: '', busy: false, otpSent: false, loginEmail: '', resendAt: 0,
-    rejecting: null, shotUrls: {}, pick: null, lunchDays: [], bills: [], myMonthly: [], unpaid: [], monthOrders: [], monthDays: [], lunchMonth: null, lunchSel: null, lunchSpot: '', billMonth: null, anim: null, lunchDish: null, qview: 'open', accDate: null, accOrders: [], sound: false, voice: localStorage.getItem('fs_voice') !== 'off', lang: localStorage.getItem('fs_lang') || 'en'
+    rejecting: null, shotUrls: {}, pick: null, lunchDays: [], bills: [], myMonthly: [], unpaid: [], monthOrders: [], monthDays: [], lunchMonth: null, lunchSel: null, subEdit: false, lunchSpot: '', billMonth: null, anim: null, lunchDish: null, qview: 'open', accDate: null, accOrders: [], sound: false, voice: localStorage.getItem('fs_voice') !== 'off', lang: localStorage.getItem('fs_lang') || 'en'
   };
   const monthOf = (d) => d.slice(0, 7);
   const addMonths = (m, n) => { const [y, mo] = m.split('-').map(Number); const d = new Date(Date.UTC(y, mo - 1 + n, 1)); return d.toISOString().slice(0, 7); };
@@ -256,7 +256,7 @@
         [['staff', 'Order food'], ['vendor', 'Canteen view'], ['admin', 'Admin']].map((m) => '<option value="' + m[0] + '"' + (S.mode === m[0] ? ' selected' : '') + '>' + m[1] + '</option>').join('') + '</select>'
       : '';
     return '<div class="top' + (dark ? ' dark' : '') + '"><div><div class="brand">Foodsters</div><div class="who">' + esc(p.name || p.email || '') + '</div></div>' +
-      '<div class="row">' + sw + '<button class="btn ghost" data-act="signout" style="min-height:38px' + (dark ? ';color:#fff;border-color:#57534E;background:transparent' : '') + '">Sign out</button></div></div>';
+      '<div class="row">' + sw + '<button class="signout' + (dark ? ' dark' : '') + '" data-act="signout">Sign out</button></div></div>';
   }
   function tabbar(tabs) {
     return '<nav class="bar"><div class="in">' + tabs.map((t) => '<button class="tab' + (S.tab === t[0] ? ' on' : '') + '" data-act="tab" data-v="' + t[0] + '">' + t[1] + '</button>').join('') + '</div></nav>';
@@ -290,7 +290,7 @@
     if (!S.menu.length) return '<div class="center muted">The menu hasn\'t been added yet.</div>';
     S._lunchBanner = !!(bookedToday() && !lunchOrderToday() && menuOpenToday());
     if (!menuOpenToday()) return '<div class="center"><div class="bold" style="font-size:17px">Today\'s menu isn\'t ready yet</div><div class="muted" style="margin-top:6px">The canteen will open it soon. This page updates by itself.</div></div>';
-    let html = S._lunchBanner ? '<button class="card new-order" data-act="tab" data-v="lunch" style="text-align:left;cursor:pointer;width:100%;font:inherit"><span class="bold">You have lunch today</span><span class="small muted">Tap to choose your dish</span></button>' : '', cat = null;
+    let html = S._lunchBanner ? '<button class="card new-order" data-act="tab" data-v="lunch" style="text-align:left;cursor:pointer;width:100%;font:inherit;display:flex;flex-direction:column;gap:2px"><span class="bold">Your subscription lunch is today</span><span class="small muted">Tap to choose your dish</span></button>' : '', cat = null;
     S.menu.filter(isAvail).forEach((m) => {
       if (m.category !== cat) { cat = m.category; html += '<h3>' + esc(cat) + '</h3>'; }
       const q = S.cart[m.id] || 0;
@@ -374,39 +374,50 @@
     const dishes = lunchDishes();
     if (!dishes.length) return '<div class="card new-order"><div class="bold">You have lunch today</div><div class="small muted">The canteen hasn\'t opened today\'s menu yet. Check back soon.</div></div>';
     if (!S.lunchDish || !dishes.some((m) => m.id === S.lunchDish)) S.lunchDish = dishes[0].id;
-    return '<div class="card new-order"><div class="bold" style="font-size:17px">You have lunch today. Choose your dish</div>' +
+    return '<div class="card new-order"><div class="bold" style="font-size:17px">Your subscription lunch today: choose your dish</div>' +
       dishes.map((m) => '<label class="row" style="padding:6px 0;border-bottom:1px solid var(--soft);cursor:pointer"><span><span style="font-weight:500">' + esc(m.name) + '</span> <span class="small muted">' + rs(m.price) + '</span></span><input type="radio" name="dish" data-change="dish" value="' + m.id + '"' + (m.id === S.lunchDish ? ' checked' : '') + ' style="width:22px;height:22px;min-height:0"></label>').join('') +
       '<div class="small muted">Delivered to ' + esc(b.spot) + '. Added to your monthly bill.</div>' +
       '<button class="btn primary big" data-act="lunchorder"' + (S.busy ? ' disabled' : '') + '>Confirm today\'s lunch</button></div>';
   }
   function staffLunch() {
-    const cur = monthOf(today());
+    const cur = monthOf(today()), t = today();
     if (!S.lunchMonth) S.lunchMonth = cur;
-    const m = S.lunchMonth, t = today();
-    const booked = new Set(S.lunchDays.filter((d) => monthOf(d.day) === m).map((d) => d.day));
-    if (!S.lunchSel || S.lunchSel.m !== m) { S.lunchSel = new Set(booked); S.lunchSel.m = m; }
-    if (!S.lunchSpot) { const any = S.lunchDays.find((d) => d.day >= t); S.lunchSpot = any ? any.spot : S.spot; }
-    const first = new Date(m + '-01T00:00:00Z').getUTCDay(), lead = (first + 6) % 7, n = daysIn(m);
-    let cal = '<div class="cal">' + ['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((x) => '<div class="cal-h">' + x + '</div>').join('');
-    for (let k = 0; k < lead; k++) cal += '<div></div>';
-    for (let d = 1; d <= n; d++) {
-      const ds = dayStr(m, d), locked = ds <= t, on = locked ? booked.has(ds) : S.lunchSel.has(ds);
-      cal += '<button class="cal-d' + (on ? ' on' : '') + (locked ? ' locked' : '') + (ds === t ? ' today' : '') + '"' + (locked ? ' disabled' : ' data-act="lday" data-v="' + ds + '"') + ' aria-pressed="' + on + '" aria-label="' + niceDate(ds) + '">' + d + '</button>';
+    const m = S.lunchMonth;
+    const upcoming = S.lunchDays.filter((d) => d.day > t).sort((a, b) => (a.day < b.day ? -1 : 1));
+    const editing = S.subEdit || !upcoming.length && !bookedToday();
+    const mOrders = S.myMonthly.filter((o) => monthOf(o.order_date) === cur), amt = mOrders.reduce((x, o) => x + o.total, 0);
+    const bill = S.bills.find((b) => b.month === cur);
+    let html = lunchToday();
+    if (!editing) {
+      const spot = upcoming[0] ? upcoming[0].spot : (bookedToday() || {}).spot;
+      html += '<div class="card"><div class="row"><span class="bold" style="font-size:17px">My lunch subscription</span><span class="chip c-delivered">Active</span></div>' +
+        '<div class="small muted">' + upcoming.length + ' upcoming lunch day' + (upcoming.length === 1 ? '' : 's') + (spot ? ' · delivered to ' + esc(spot) : '') + '. Tap ✕ to cancel a day (until the day before).</div>' +
+        '<div class="row wrap" style="justify-content:flex-start;gap:6px">' + (upcoming.length ? upcoming.map((d) => '<span class="daychip">' + niceDate(d.day) + ' <button class="daychip-x" data-act="lcancel" data-v="' + d.day + '" aria-label="Cancel lunch on ' + niceDate(d.day) + '">✕</button></span>').join('') : '<span class="small muted">No upcoming days. Only today is booked.</span>') + '</div>' +
+        '<div class="pills"><button class="btn primary" data-act="subedit">Edit days</button><button class="btn bad" data-act="subcancel">Cancel subscription</button></div></div>';
+    } else {
+      const booked = new Set(S.lunchDays.filter((d) => monthOf(d.day) === m).map((d) => d.day));
+      if (!S.lunchSel || S.lunchSel.m !== m) { S.lunchSel = new Set(booked); S.lunchSel.m = m; }
+      if (!S.lunchSpot) { const any = S.lunchDays.find((d) => d.day >= t); S.lunchSpot = any ? any.spot : S.spot; }
+      const first = new Date(m + '-01T00:00:00Z').getUTCDay(), lead = (first + 6) % 7, n = daysIn(m);
+      let cal = '<div class="cal">' + ['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((x) => '<div class="cal-h">' + x + '</div>').join('');
+      for (let k = 0; k < lead; k++) cal += '<div></div>';
+      for (let d = 1; d <= n; d++) {
+        const ds = dayStr(m, d), locked = ds <= t, on = locked ? booked.has(ds) : S.lunchSel.has(ds);
+        cal += '<button class="cal-d' + (on ? ' on' : '') + (locked ? ' locked' : '') + (ds === t ? ' today' : '') + '"' + (locked ? ' disabled' : ' data-act="lday" data-v="' + ds + '"') + ' aria-pressed="' + on + '" aria-label="' + niceDate(ds) + '">' + d + '</button>';
+      }
+      cal += '</div>';
+      const futSel = Array.from(S.lunchSel).filter((x) => x > t);
+      html += '<div class="card"><div class="bold" style="font-size:17px">' + (upcoming.length ? 'Edit your lunch days' : 'Subscribe to lunch') + '</div>' +
+        '<div class="small muted">Pick the days you want lunch delivered. Each day you choose a dish from the lunch menu, and you pay once at the end of the month.</div>' +
+        '<div class="row"><button class="btn ghost" data-act="lmonth" data-v="-1"' + (m <= cur ? ' disabled' : '') + ' aria-label="Previous month">‹</button><span class="bold">' + monthName(m) + '</span><button class="btn ghost" data-act="lmonth" data-v="1"' + (m > cur ? ' disabled' : '') + ' aria-label="Next month">›</button></div>' +
+        cal +
+        '<div class="pills"><button class="btn ghost" data-act="lweekdays">All weekdays</button><button class="btn ghost" data-act="lclear">Clear month</button></div>' +
+        '<div class="field"><label for="lspot">Deliver lunch to</label><select id="lspot" data-change="lspot">' + S.spots.map((x) => '<option' + (x.name === S.lunchSpot ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select></div>' +
+        '<div class="pills">' + (upcoming.length || bookedToday() ? '<button class="btn ghost" data-act="subdone">Back</button>' : '') + '<button class="btn primary" data-act="savelunch">Save ' + futSel.length + ' day' + (futSel.length === 1 ? '' : 's') + ' in ' + monthName(m).split(' ')[0] + '</button></div></div>';
     }
-    cal += '</div>';
-    const futSel = Array.from(S.lunchSel).filter((x) => x > t), futBooked = Array.from(booked).filter((x) => x > t);
-    const picked = futSel.length + Array.from(booked).filter((x) => x <= t).length;
-    const changed = futSel.slice().sort().join() !== futBooked.slice().sort().join();
-    const mOrders = S.myMonthly.filter((o) => monthOf(o.order_date) === m), amt = mOrders.reduce((x, o) => x + o.total, 0);
-    const bill = S.bills.find((b) => b.month === m);
-    let html = lunchToday() +
-      '<div class="row"><button class="btn ghost" data-act="lmonth" data-v="-1"' + (m <= cur ? ' disabled' : '') + ' aria-label="Previous month">‹</button><h2 style="margin:0">' + monthName(m) + '</h2><button class="btn ghost" data-act="lmonth" data-v="1"' + (m > cur ? ' disabled' : '') + ' aria-label="Next month">›</button></div>' +
-      '<div class="small muted">Tap the days you want lunch. You can change a day until the day before.</div>' + cal +
-      '<div class="field"><label for="lspot">Deliver lunch to</label><select id="lspot" data-change="lspot">' + S.spots.map((x) => '<option' + (x.name === S.lunchSpot ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select></div>' +
-      '<button class="btn ' + (changed ? 'primary' : 'ghost') + ' big" data-act="savelunch">' + (changed ? 'Save my lunch days (' + picked + ')' : picked + ' lunch day' + (picked === 1 ? '' : 's') + ' booked') + '</button>';
-    html += '<div class="card"><div class="row"><span class="bold">' + monthName(m) + ' bill</span><span class="stat" style="font-size:22px">' + rs(amt) + '</span></div>' +
+    html += '<div class="card"><div class="row"><span class="bold">' + monthName(cur) + ' bill</span><span class="stat" style="font-size:22px">' + rs(amt) + '</span></div>' +
       '<div class="small muted">' + mOrders.length + ' lunch' + (mOrders.length === 1 ? '' : 'es') + ' so far · each lunch is priced by the dish you choose</div>' +
-      (bill && bill.paid ? '<span class="chip c-delivered" style="align-self:flex-start">Paid</span>' : (amt > 0 ? upiBox(amt, 'billshot', m) + '<div class="small muted">Or pay the canteen in cash; they\'ll mark it paid.</div>' : '')) + '</div>';
+      (bill && bill.paid ? '<span class="chip c-delivered" style="align-self:flex-start">Paid</span>' : (amt > 0 ? upiBox(amt, 'billshot', cur) + '<div class="small muted">Or pay the canteen in cash; they\'ll mark it paid.</div>' : '')) + '</div>';
     return html;
   }
 
@@ -537,7 +548,7 @@
     const chosen = todays.filter((d) => lo[d.user_id]).length;
     let html = '<div class="grid2"><div class="card"><div class="small muted">Lunches today</div><div class="stat">' + todays.length + '</div><div class="small muted">' + chosen + ' dish' + (chosen === 1 ? '' : 'es') + ' chosen</div></div>' +
       '<div class="card"><div class="small muted">Booked for tomorrow</div><div class="stat">' + tom.length + '</div><div class="small muted">' + niceDate(tm) + '</div></div></div>';
-    if (!todays.length) return html + '<div class="center muted">No lunch bookings today.</div>';
+    if (!todays.length) return html + '<div class="center muted">No subscription lunches today.</div>';
     const g = {}; todays.forEach((d) => { (g[d.spot] = g[d.spot] || []).push(d); });
     const dishCount = {}; Object.values(lo).forEach((o) => o.items.forEach((i) => { dishCount[i.name] = (dishCount[i.name] || 0) + i.qty; }));
     if (Object.keys(dishCount).length) html += '<div class="card"><div class="bold">Lunch dishes to make</div>' + Object.keys(dishCount).map((n) => '<div class="row"><span>' + esc(n) + '</span><b>' + dishCount[n] + '</b></div>').join('') + '</div>';
@@ -626,8 +637,8 @@
 
   // ---------- render ----------
   const TABS = {
-    staff: [['menu', 'Menu'], ['lunch', 'Lunch'], ['orders', 'My orders']],
-    vendor: [['queue', 'Orders'], ['kitchen', 'Kitchen'], ['delivery', 'Delivery'], ['vlunch', 'Lunch'], ['money', 'Money'], ['vmenu', 'Menu']],
+    staff: [['menu', 'Menu'], ['lunch', 'Subscription'], ['orders', 'My orders']],
+    vendor: [['queue', 'Orders'], ['kitchen', 'Kitchen'], ['delivery', 'Delivery'], ['vlunch', 'Subscribers'], ['money', 'Money'], ['vmenu', 'Menu']],
     admin: [['items', 'Items'], ['spots', 'Spots'], ['settings', 'Settings'], ['people', 'People']]
   };
   function render() {
@@ -749,6 +760,24 @@
       const { error } = await sb.rpc('set_bill_paid', { p_user: d.id, p_month: S.billMonth || monthOf(today()), p_paid: d.v === '1' });
       if (error) return fail(error); toast(d.v === '1' ? 'Bill marked paid' : 'Bill marked unpaid'); await loadExtra(); render();
     },
+    subedit() { S.subEdit = true; S.lunchSel = null; S.lunchMonth = monthOf(today()); render(); },
+    subdone() { S.subEdit = false; S.lunchSel = null; render(); },
+    lweekdays() { const m = S.lunchMonth, t = today(); for (let d = 1; d <= daysIn(m); d++) { const ds = dayStr(m, d), wd = new Date(ds + 'T00:00:00Z').getUTCDay(); if (ds > t && wd !== 0 && wd !== 6) S.lunchSel.add(ds); } render(); },
+    lclear() { Array.from(S.lunchSel).forEach((x) => { if (x > today()) S.lunchSel.delete(x); }); render(); },
+    async lcancel(d) {
+      if (!confirmSafe('Cancel lunch on ' + niceDate(d.v) + '?')) return;
+      const m = monthOf(d.v), t = today(), spot = (S.lunchDays.find((x) => x.day === d.v) || {}).spot || S.spot;
+      const keep = S.lunchDays.filter((x) => monthOf(x.day) === m && x.day > t && x.day !== d.v).map((x) => x.day);
+      const { error } = await sb.rpc('set_lunch_days', { p_month: m, p_days: keep, p_spot: spot });
+      if (error) return fail(error); await loadExtra(); toast('Lunch on ' + niceDate(d.v) + ' cancelled'); render();
+    },
+    async subcancel() {
+      if (!confirmSafe('Cancel all upcoming lunch days?')) return;
+      const t = today(), spot = (S.lunchDays.find((x) => x.day > t) || {}).spot || S.spot;
+      const months = Array.from(new Set(S.lunchDays.filter((x) => x.day > t).map((x) => monthOf(x.day))));
+      for (const m of months) { const { error } = await sb.rpc('set_lunch_days', { p_month: m, p_days: [], p_spot: spot }); if (error) return fail(error); }
+      S.subEdit = false; S.lunchSel = null; await loadExtra(); toast('Subscription cancelled. Past lunches stay on your bill.'); render();
+    },
     lday(d) { if (S.lunchSel.has(d.v)) S.lunchSel.delete(d.v); else S.lunchSel.add(d.v); render(); },
     lmonth(d) { S.lunchMonth = addMonths(S.lunchMonth, Number(d.v)); S.lunchSel = null; render(); },
     async savelunch() {
@@ -757,7 +786,7 @@
       const days = Array.from(S.lunchSel).filter((x) => x > t && monthOf(x) === m);
       const { error } = await sb.rpc('set_lunch_days', { p_month: m, p_days: days, p_spot: S.lunchSpot });
       if (error) return fail(error);
-      S.lunchSel = null; await loadExtra(); toast('Lunch days saved'); render();
+      S.lunchSel = null; S.subEdit = false; await loadExtra(); toast('Lunch days saved'); render();
     },
     async lunchorder() {
       if (!S.lunchDish) return toast('Choose a dish');
