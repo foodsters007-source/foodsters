@@ -111,11 +111,11 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     try { await loadCommon(); await loadOrders(); if (S.mode === 'admin') await loadPeople(); await loadExtra(); render(); } catch (e) { fail(e); }
     if (S.mode !== 'staff') cleanupScreenshots();
   }
-  // Once a day, the canteen/admin phone deletes payment screenshots older than 30 days (keeps storage free)
+  // Once a day, the canteen/admin phone deletes payment screenshots older than 6 months (keeps storage free)
   async function cleanupScreenshots() {
     try {
       if (localStorage.getItem('fs_cleanup') === today()) return;
-      const cut = new Date(Date.now() - 30 * 864e5).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+      const c = new Date(today() + 'T00:00:00Z'); c.setUTCMonth(c.getUTCMonth() - 6); const cut = c.toISOString().slice(0, 10);
       const { data, error } = await sb.from('orders').select('id,screenshot_path').lt('order_date', cut).not('screenshot_path', 'is', null).limit(200);
       if (error) throw error;
       if (data.length) {
@@ -380,7 +380,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   // UPI payment QR (amount pre-filled) drawn on the phone; Save button for "scan from gallery"
   const DEFAULT_UPI = 'paytm.s2h4rls@pty';  // canteen's Paytm UPI (same as the flyer); Admin → Settings overrides it
   const upiId = () => ((S.settings && S.settings.upi_id) || '').trim() || DEFAULT_UPI;
-  const APP_VERSION = '7 Dec 2026 · v13';
+  const APP_VERSION = '7 Dec 2026 · v14';
   function upiLink(amount, note) {
     const id = upiId();
     return 'upi://pay?pa=' + id.replace(/[^A-Za-z0-9._@-]/g, '') + '&pn=' + encodeURIComponent('Foodsters Canteen') + (amount ? '&am=' + Number(amount).toFixed(2) : '') + '&cu=INR' + (note ? '&tn=' + encodeURIComponent(note) : '');
@@ -696,7 +696,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       { title: 'Database', svc: 'Supabase · orders, menu, people, bills', ico: 'list', cls: 'cat-sky', used: u.db_bytes, limit: LIMITS.db, usedTxt: fmtBytes(u.db_bytes), limitTxt: '500 MB', leftTxt: fmtBytes(LIMITS.db - u.db_bytes),
         note: 'Foodsters data itself is ' + fmtBytes(u.app_bytes) + ' (' + fmtNum(u.orders) + ' orders so far' + (u.oldest_order ? ', since ' + niceDate(u.oldest_order) : '') + '). The rest is Supabase\'s own system space.' },
       { title: 'Payment screenshots', svc: 'Supabase Storage', ico: 'download', cls: 'cat-green', used: u.files_bytes, limit: LIMITS.files, usedTxt: fmtBytes(u.files_bytes), limitTxt: '1 GB', leftTxt: fmtBytes(LIMITS.files - u.files_bytes),
-        note: fmtNum(u.files_count) + ' screenshots. Ones older than 30 days are deleted automatically.' },
+        note: fmtNum(u.files_count) + ' screenshots. Ones older than 6 months are deleted automatically.' },
       { title: 'Active users this month', svc: 'Supabase Auth', ico: 'users', cls: 'cat-amber', used: u.mau, limit: LIMITS.mau, usedTxt: fmtNum(u.mau), limitTxt: '50,000', leftTxt: fmtNum(LIMITS.mau - u.mau), note: fmtNum(u.users) + ' people have an account in total.' },
       { title: 'Login emails today', svc: 'Gmail (foodsters007@gmail.com)', ico: 'bell', cls: 'cat-orange', used: u.logins_today, limit: LIMITS.mail, usedTxt: fmtNum(u.logins_today), limitTxt: '500 a day', leftTxt: fmtNum(LIMITS.mail - u.logins_today), est: true,
         note: 'Counted from today\'s sign-ins. Resets every 24 hours.' },
@@ -749,7 +749,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     return '<div class="card"><h2 class="card-h"><span class="cat-ico cat-amber">' + icon('gear', 18) + '</span>Canteen settings</h2><div class="field"><label for="upi">Canteen UPI ID</label><input id="upi" type="text" value="' + esc(upiId()) + '" placeholder="e.g. canteen@okaxis"></div>' +
       '<div class="small muted">Leave empty to use the canteen\'s Paytm UPI (' + DEFAULT_UPI + ').</div>' +
       '<button class="btn primary" data-act="savesettings">Save</button><div class="small muted">App version: ' + APP_VERSION + '</div></div>' +
-      '<div class="card"><h2 class="card-h"><span class="cat-ico cat-green">' + icon('list', 18) + '</span>Download orders as Excel</h2><div class="small muted">Keep a monthly copy in your Drive as a backup. Payment screenshots are deleted automatically after 30 days; order records stay.</div>' +
+      '<div class="card"><h2 class="card-h"><span class="cat-ico cat-green">' + icon('list', 18) + '</span>Download orders as Excel</h2><div class="small muted">Keep a monthly copy in your Drive as a backup. Payment screenshots are deleted automatically after 6 months; order records stay.</div>' +
       '<div class="field"><label for="xm">Month</label><input id="xm" type="month" value="' + today().slice(0, 7) + '"></div>' +
       '<button class="btn primary" data-act="exportxl">Download Excel</button></div>';
   }

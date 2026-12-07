@@ -114,7 +114,7 @@ Tell the vendor his morning routine:
 ## Good to know
 
 - **Free limits:** Supabase's free plan covers a school canteen easily. The keep-awake alarm prevents the holiday pause. If the app ever stops loading anyway, open supabase.com and click **Restore project**.
-- **Screenshots:** they're shrunk before upload, and the canteen phone deletes ones older than 30 days automatically, so storage never fills up. Order records are kept.
+- **Screenshots:** they're shrunk before upload, and the canteen phone deletes ones older than 6 months automatically. Check Admin → Usage now and then. Order records are kept.
 - **Monthly backup:** the free plan has no automatic backups. Once a month, open **Admin → Settings → Download orders as Excel** and save the file to Google Drive.
 - **Code not arriving:** check Spam or Promotions, then tap **Resend code** after a minute. Brevo's **Transactional → Logs** shows whether it was sent.
 - **Changing things later:** menu, spots and UPI ID change from the Admin panel. If I send you updated app files, upload them on GitHub with **Add file → Upload files** and click **Commit changes**.
