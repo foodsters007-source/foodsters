@@ -30,7 +30,7 @@
     cart: JSON.parse(localStorage.getItem('fs_cart') || '{}'),
     spot: localStorage.getItem('fs_spot') || '', when: 'now', later: '', pay: 'cash', note: '',
     shotFile: null, shotName: '', busy: false, otpSent: false, loginEmail: '', resendAt: 0,
-    rejecting: null, shotUrls: {}, pick: null, lunchDays: [], bills: [], myMonthly: [], unpaid: [], monthOrders: [], monthDays: [], lunchMonth: null, lunchSel: null, subEdit: false, lunchSpot: '', billMonth: null, anim: null, lunchDish: null, qview: 'open', accDate: null, accOrders: [], sound: false, voice: localStorage.getItem('fs_voice') !== 'off', lang: localStorage.getItem('fs_lang') || 'en'
+    rejecting: null, shotUrls: {}, pick: null, lunchDays: [], bills: [], myMonthly: [], unpaid: [], monthOrders: [], monthDays: [], lunchMonth: null, lunchSel: null, subEdit: false, lunchSpot: '', billMonth: null, anim: null, lunchDish: null, qview: 'open', accDate: null, accOrders: [], sound: false, voice: localStorage.getItem('fs_voice') !== 'off', alertsWanted: localStorage.getItem('fs_alerts') !== 'off', lang: localStorage.getItem('fs_lang') || 'en'
   };
   const monthOf = (d) => d.slice(0, 7);
   const addMonths = (m, n) => { const [y, mo] = m.split('-').map(Number); const d = new Date(Date.UTC(y, mo - 1 + n, 1)); return d.toISOString().slice(0, 7); };
@@ -248,6 +248,38 @@
     });
   }
 
+  // ---------- icons (inline, decorative) ----------
+  const ICO = {
+    cup: '<path d="M4 8h12v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z"/><path d="M16 10h2a2 2 0 0 1 0 4h-2"/><path d="M8 2.5c-.6 1 .6 2-.2 3M12 2.5c-.6 1 .6 2-.2 3"/>',
+    bowl: '<path d="M3 11h18a9 9 0 0 1-18 0z"/><path d="M7 7c1-2 3-2 4 0M13 6c1-2 3-2 4 0"/>',
+    sandwich: '<path d="M3 15l9-9 9 9z"/><path d="M4 18h16"/><path d="M7 15l1.5 1.5L10 15l1.5 1.5L13 15l1.5 1.5L16 15"/>',
+    plate: '<circle cx="12" cy="13" r="7"/><circle cx="12" cy="13" r="3.5"/><path d="M3 4v5a2 2 0 0 0 2 2M5 4v18M21 4c-2 1-2 6 0 7v11"/>',
+    glass: '<path d="M6 3h12l-1.5 17a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1z"/><path d="M7 9h10"/>',
+    food: '<path d="M7 3v8M5 3v4a2 2 0 0 0 4 0V3M7 11v10"/><path d="M17 3c-2 0-3 3-3 6s1 4 3 4v8"/>',
+    menu: '<path d="M4 5h16M4 12h16M4 19h10"/>',
+    cal: '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/>',
+    bag: '<path d="M6 8h12l-1 12H7z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>',
+    bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/>',
+    fire: '<path d="M12 3c3 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-5 3-7 1 2 2 3 3 3 0-3-1-5 0-7z"/>',
+    truck: '<path d="M3 7h11v9H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>',
+    users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/>',
+    rupee: '<path d="M6 4h12M6 9h12M9 4c6 0 6 10 0 10H6l8 7"/>',
+    list: '<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/>',
+    pin: '<path d="M12 21s7-6 7-12a7 7 0 0 0-14 0c0 6 7 12 7 12z"/><circle cx="12" cy="9" r="2.5"/>',
+    gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>'
+  };
+  const icon = (k, size) => '<svg class="ico" width="' + (size || 20) + '" height="' + (size || 20) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + (ICO[k] || ICO.food) + '</svg>';
+  const CATS = [
+    [/tea|coffee|chai|hot drink|beverage/i, 'cup', 'cat-amber'],
+    [/refresh|juice|lassi|lemon|soda|buttermilk|cold|shake/i, 'glass', 'cat-sky'],
+    [/breakfast|poha|upma|idli|dosa|maggi/i, 'bowl', 'cat-green'],
+    [/snack|sandwich|fries|toast|bread|samosa|pav/i, 'sandwich', 'cat-orange'],
+    [/lunch|thali|meal|rice|dinner|biryani/i, 'plate', 'cat-rose']
+  ];
+  const catLook = (c) => { const hit = CATS.find((x) => x[0].test(c || '')); return hit ? { ico: hit[1], cls: hit[2] } : { ico: 'food', cls: 'cat-stone' }; };
+  const greet = () => { const h = Number(new Date().toLocaleTimeString('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', hour12: false }).slice(0, 2)); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; };
+  const firstName = () => ((S.profile && S.profile.name) || '').split(' ')[0];
+
   // ---------- views ----------
   function header(dark) {
     const p = S.profile;
@@ -255,17 +287,18 @@
       ? '<select data-change="mode" aria-label="Switch view" style="width:auto;min-height:38px">' +
         [['staff', 'Order food'], ['vendor', 'Canteen view'], ['admin', 'Admin']].map((m) => '<option value="' + m[0] + '"' + (S.mode === m[0] ? ' selected' : '') + '>' + m[1] + '</option>').join('') + '</select>'
       : '';
-    return '<div class="top' + (dark ? ' dark' : '') + '"><div><div class="brand">Foodsters</div><div class="who">' + esc(p.name || p.email || '') + '</div></div>' +
-      '<div class="row">' + sw + '<button class="signout' + (dark ? ' dark' : '') + '" data-act="signout">Sign out</button></div></div>';
+    return '<header class="top' + (dark ? ' dark' : '') + '"><div class="brandbox"><span class="logo-pill">' + '<img class="logo" src="icons/logo.png" alt="Foodster\'s" width="554" height="158">' + '</span><span class="who">' + esc(p.name || p.email || '') + (dark ? ' · Canteen' : '') + '</span></div>' +
+      '<div class="row">' + sw + '<button class="signout' + (dark ? ' dark' : '') + '" data-act="signout">Sign out</button></div></header>';
   }
   function tabbar(tabs) {
-    return '<nav class="bar"><div class="in">' + tabs.map((t) => '<button class="tab' + (S.tab === t[0] ? ' on' : '') + '" data-act="tab" data-v="' + t[0] + '">' + t[1] + '</button>').join('') + '</div></nav>';
+    const TI = { menu: 'menu', lunch: 'cal', orders: 'bag', queue: 'bell', kitchen: 'fire', delivery: 'truck', vlunch: 'users', money: 'rupee', vmenu: 'list', items: 'list', spots: 'pin', settings: 'gear', people: 'users' };
+    return '<nav class="bar" aria-label="Main"><div class="in">' + tabs.map((t) => '<button class="tab' + (S.tab === t[0] ? ' on' : '') + '" data-act="tab" data-v="' + t[0] + '"' + (S.tab === t[0] ? ' aria-current="page"' : '') + '><span class="tab-ico">' + icon(TI[t[0]] || 'food', 22) + '</span><span>' + t[1] + '</span></button>').join('') + '</div></nav>';
   }
 
   function viewLogin() {
-    return '<div class="center" style="display:flex;flex-direction:column;gap:14px;text-align:left;max-width:380px;margin:0 auto">' +
-      '<div class="brand" style="font-size:36px;text-align:center">Foodsters</div>' +
-      '<div class="muted" style="text-align:center">Order from the school canteen</div>' +
+    return '<main class="center login" style="display:flex;flex-direction:column;gap:14px;text-align:left;max-width:400px;margin:0 auto">' +
+      '<div class="login-hero">' + '<img class="logo" src="icons/logo.png" alt="Foodster\'s" width="554" height="158">' + '<div class="login-icons" aria-hidden="true"><span class="cat-amber">' + icon('cup', 26) + '</span><span class="cat-green">' + icon('bowl', 26) + '</span><span class="cat-orange">' + icon('sandwich', 26) + '</span><span class="cat-rose">' + icon('plate', 26) + '</span></div>' +
+      '<h1 class="login-title">Order from the school canteen</h1><p class="muted" style="margin:0">Delivered to your desk. Sign in with your email.</p></div>' +
       (S.otpSent
         ? '<div class="field"><label for="otp">Enter the code we emailed to ' + esc(S.loginEmail) + '</label><input id="otp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="Code"></div>' +
           '<div class="small muted">Not in your inbox? Check Spam or Promotions.</div>' +
@@ -273,13 +306,15 @@
           '<div class="row"><button class="btn ghost" data-act="relogin">Change email</button><button class="btn ghost" data-act="resend"' + (S.resendAt > Date.now() ? ' disabled' : '') + '>Resend code</button></div>'
         : '<div class="field"><label for="em">Your email</label><input id="em" type="email" autocomplete="email" placeholder="name@school.com"></div>' +
           '<button class="btn primary big" data-act="login"' + (S.busy ? ' disabled' : '') + '>' + (S.busy ? 'Sending…' : 'Email me a code') + '</button>') +
-      '</div>';
+      '</main>';
   }
   function viewName() {
-    return '<div class="center" style="display:flex;flex-direction:column;gap:14px;text-align:left;max-width:380px;margin:0 auto">' +
-      '<div class="brand" style="font-size:32px">Welcome!</div><div class="muted">What name should the canteen see on your orders?</div>' +
-      '<div class="field"><label for="nm">Your name</label><input id="nm" type="text" maxlength="40" placeholder="e.g. Priya Sharma"></div>' +
-      '<button class="btn primary big" data-act="savename">Continue</button></div>';
+    return '<main class="center login" style="display:flex;flex-direction:column;gap:14px;text-align:left;max-width:400px;margin:0 auto">' +
+      '<div class="login-hero">' + '<img class="logo" src="icons/logo.png" alt="Foodster\'s" width="554" height="158">' + '<h1 class="login-title">Welcome! What\'s your name?</h1><p class="muted" style="margin:0">Use your full name. Many people share a first name, so the canteen needs both to find you.</p></div>' +
+      '<div class="grid2"><div class="field"><label for="fn">First name</label><input id="fn" type="text" maxlength="30" autocomplete="given-name" placeholder="Priya" aria-describedby="nmerr"></div>' +
+      '<div class="field"><label for="ln">Last name</label><input id="ln" type="text" maxlength="30" autocomplete="family-name" placeholder="Sharma" aria-describedby="nmerr"></div></div>' +
+      '<div id="nmerr" class="small" style="color:var(--bad)" role="alert"></div>' +
+      '<button class="btn primary big" data-act="savename">Continue</button></main>';
   }
 
   // ----- staff -----
@@ -290,11 +325,15 @@
     if (!S.menu.length) return '<div class="center muted">The menu hasn\'t been added yet.</div>';
     S._lunchBanner = !!(bookedToday() && !lunchOrderToday() && menuOpenToday());
     if (!menuOpenToday()) return '<div class="center"><div class="bold" style="font-size:17px">Today\'s menu isn\'t ready yet</div><div class="muted" style="margin-top:6px">The canteen will open it soon. This page updates by itself.</div></div>';
-    let html = S._lunchBanner ? '<button class="card new-order" data-act="tab" data-v="lunch" style="text-align:left;cursor:pointer;width:100%;font:inherit;display:flex;flex-direction:column;gap:2px"><span class="bold">Your subscription lunch is today</span><span class="small muted">Tap to choose your dish</span></button>' : '', cat = null;
+    const nAv = S.menu.filter(isAvail).length;
+    let html = '<section class="hello"><div><div class="hello-hi">' + greet() + (firstName() ? ', ' + esc(firstName()) : '') + '</div><div class="hello-sub">' + nAv + ' item' + (nAv === 1 ? '' : 's') + ' on today\'s menu · delivered to your desk</div></div><span class="hello-ico" aria-hidden="true">' + icon('bag', 28) + '</span></section>';
+    let cat = null;
+    html += S._lunchBanner ? '<button class="card new-order" data-act="tab" data-v="lunch" style="text-align:left;cursor:pointer;width:100%;font:inherit;display:flex;flex-direction:column;gap:2px"><span class="bold">Your subscription lunch is today</span><span class="small muted">Tap to choose your dish</span></button>' : '', cat = null;
     S.menu.filter(isAvail).forEach((m) => {
-      if (m.category !== cat) { cat = m.category; html += '<h3>' + esc(cat) + '</h3>'; }
+      const lk = catLook(m.category);
+      if (m.category !== cat) { cat = m.category; html += '<h2 class="cat-h"><span class="cat-ico ' + lk.cls + '">' + icon(lk.ico, 18) + '</span>' + esc(cat) + '</h2>'; }
       const q = S.cart[m.id] || 0;
-      html += '<div class="card"><div class="row"><div><div class="bold">' + esc(m.name) + '</div><div class="small muted">' + rs(m.price) + '</div></div>' +
+      html += '<div class="card item' + (q ? ' in-cart' : '') + '"><div class="row"><div class="item-l"><span class="item-ico ' + lk.cls + '" aria-hidden="true">' + icon(lk.ico, 22) + '</span><div><div class="bold">' + esc(m.name) + '</div><div class="price">' + rs(m.price) + '</div></div></div>' +
         (q === 0 ? '<button class="btn" data-act="add" data-id="' + m.id + '">Add</button>'
           : '<div class="stepper"><button data-act="sub" data-id="' + m.id + '" aria-label="Remove one">−</button><b style="min-width:18px;text-align:center">' + q + '</b><button data-act="add" data-id="' + m.id + '" aria-label="Add one">+</button></div>') +
         '</div></div>';
@@ -425,7 +464,7 @@
   function vendorQueue() {
     const open = S.orders.filter((o) => ['new', 'accepted', 'preparing', 'ready'].includes(o.status));
     let html = (menuOpenToday() ? '' : '<div class="card new-order"><div class="bold">Today\'s menu isn\'t open yet</div><div class="small muted">Staff can\'t order until you set it.</div><button class="btn primary" data-act="tab" data-v="vmenu">Set today\'s menu</button></div>') + '<div class="row"><span class="small muted">Live orders, oldest first</span>' +
-      (S.sound ? '<span class="chip c-ready">Alerts on</span>' : '<button class="btn primary" data-act="sound">Turn on alerts</button>') + '</div>' +
+      (S.sound ? '<button class="chip c-ready chip-btn" data-act="soundoff" aria-pressed="true">' + icon('bell', 16) + ' Alerts on</button>' : (S.alertsWanted ? '<span class="chip c-new">' + icon('bell', 16) + ' Tap anywhere to start alerts</span>' : '<button class="btn primary" data-act="sound">Turn on alerts</button>')) + '</div>' +
       '<div class="row wrap" style="justify-content:flex-start"><button class="btn ghost" data-act="voice">' + (S.voice ? 'Voice: on' : 'Voice: off') + '</button><button class="btn ghost" data-act="lang">' + (S.lang === 'hi' ? 'भाषा: हिंदी' : 'Language: English') + '</button><button class="btn ghost" data-act="testalert">Test alert</button></div>';
     const doneList = S.orders.filter((o) => !['new', 'accepted', 'preparing', 'ready'].includes(o.status));
     html += '<div class="pills"><button class="btn' + (S.qview === 'open' ? ' on' : ' ghost') + '" data-act="qview" data-v="open">Open (' + open.length + ')</button><button class="btn' + (S.qview === 'done' ? ' on' : ' ghost') + '" data-act="qview" data-v="done">Done today (' + doneList.length + ')</button></div>';
@@ -686,8 +725,11 @@
     relogin() { S.otpSent = false; S.busy = false; render(); },
     async signout() { await sb.auth.signOut(); },
     async savename() {
-      const n = (document.getElementById('nm').value || '').trim();
-      if (n.length < 2) return toast('Please enter your name');
+      const cap = (x) => x.trim().replace(/\s+/g, ' ').replace(/(^|\s|-)\S/g, (c) => c.toUpperCase());
+      const f = cap(document.getElementById('fn').value || ''), l = cap(document.getElementById('ln').value || '');
+      const err = document.getElementById('nmerr');
+      if (f.length < 2 || l.length < 1) { err.textContent = !f ? 'Enter your first name.' : 'Enter your last name too, so the canteen can tell people apart.'; (f.length < 2 ? document.getElementById('fn') : document.getElementById('ln')).focus(); return; }
+      const n = f + ' ' + l;
       const { error } = await sb.from('profiles').update({ name: n }).eq('id', S.profile.id);
       if (error) return fail(error);
       S.profile.name = n; render();
@@ -729,7 +771,8 @@
       if (miss) toast(miss + ' item' + (miss > 1 ? 's are' : ' is') + ' not available today');
       S.tab = 'cart'; render();
     },
-    sound() { startAlerts(); render(); },
+    sound() { S.alertsWanted = true; localStorage.setItem('fs_alerts', 'on'); startAlerts(); render(); },
+    soundoff() { S.alertsWanted = false; S.sound = false; localStorage.setItem('fs_alerts', 'off'); clearInterval(remindT); if (window.speechSynthesis) speechSynthesis.cancel(); toast('Sound alerts off'); render(); },
     voice() { S.voice = !S.voice; localStorage.setItem('fs_voice', S.voice ? 'on' : 'off'); if (window.speechSynthesis) speechSynthesis.cancel(); render(); },
     lang() {
       S.lang = S.lang === 'hi' ? 'en' : 'hi'; localStorage.setItem('fs_lang', S.lang);
@@ -988,10 +1031,17 @@
     const el = e.target.closest('[data-act]'); if (!el || el.disabled) return;
     const fn = A[el.dataset.act]; if (fn) Promise.resolve(fn(el.dataset)).catch(fail);
   });
+  function autoAlerts() {
+    if (S.sound || !S.alertsWanted || !S.profile || S.mode === 'staff') return;
+    startAlerts(); render();
+  }
+  document.addEventListener('pointerdown', autoAlerts, true);
+  document.addEventListener('keydown', autoAlerts, true);
   document.addEventListener('input', (e) => { const k = e.target.dataset && e.target.dataset.input; if (k) S[k] = e.target.value; });
   document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && S.anim) { S.anim = null; render(); return; }
     if (e.key !== 'Enter' || !e.target.id) return;
-    const m = { em: 'login', otp: 'verify', nm: 'savename', ns: 'addspot' }[e.target.id]; if (m) A[m]();
+    const m = { em: 'login', otp: 'verify', fn: 'savename', ln: 'savename', ns: 'addspot' }[e.target.id]; if (m) A[m]();
   });
   document.addEventListener('change', async (e) => {
     const k = e.target.dataset && e.target.dataset.change; if (!k) return;
