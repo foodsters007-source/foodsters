@@ -541,7 +541,7 @@
 
   // ----- admin -----
   function adminItems() {
-    return '<div class="card"><h2 style="margin:0">Upload menu from Excel</h2><div class="small muted">Columns: <b>Item</b>, <b>Price</b>, <b>Category</b>. An optional sheet named <b>Spots</b> with a <b>Spot</b> column adds delivery spots. Existing items are updated by name; new ones are added.</div>' +
+    return importPreview() + '<div class="card"><h2 style="margin:0">Upload menu from Excel</h2><div class="small muted">Columns: <b>Item</b>, <b>Price</b>, <b>Category</b>. An optional sheet named <b>Spots</b> with a <b>Spot</b> column sets the delivery spots. <b>Uploading replaces the whole menu</b>: items (and spots) not in the file are removed. You\'ll see a preview first.</div>' +
       '<div class="row wrap"><a class="btn ghost" href="menu-template.xlsx" download style="display:flex;align-items:center;text-decoration:none">Download template</a>' +
       '<label class="btn primary" for="xl" style="display:flex;align-items:center">Upload Excel file</label><input id="xl" type="file" accept=".xlsx,.xls,.csv" data-change="excel" style="display:none"></div></div>' +
       '<div class="card"><h2 style="margin:0">Add one item</h2><div class="grid2"><input id="ni" type="text" placeholder="Item name" aria-label="Item name"><input id="np" type="number" min="0" placeholder="Price ₹" aria-label="Price"></div>' +
@@ -712,6 +712,8 @@
       await loadOrders(); await loadExtra(); showAnim('placed', data.token);
     },
     closeanim() { S.anim = null; render(); },
+    impapply() { return applyImport(); },
+    impcancel() { S.imp = null; render(); },
 
     reject(d) { S.rejecting = Number(d.id); render(); },
     rejectno() { S.rejecting = null; render(); },
@@ -798,37 +800,73 @@
     toast(msg + ' Tap again to confirm.'); return false;
   }
 
+  // Excel upload REPLACES the menu (and spots, if the file has a Spots sheet). Shows a preview first.
   async function importExcel(file) {
     if (!window.XLSX) return toast('Excel reader still loading, try again');
     try {
       const wb = window.XLSX.read(await file.arrayBuffer());
-      const find = (n) => wb.SheetNames.find((s) => s.toLowerCase() === n);
+      const find = (n) => wb.SheetNames.find((x) => x.trim().toLowerCase() === n);
       const norm = (row) => { const o = {}; Object.keys(row).forEach((k) => { o[k.trim().toLowerCase()] = row[k]; }); return o; };
-      const menuSheet = wb.Sheets[find('menu') || wb.SheetNames[0]];
-      const rows = window.XLSX.utils.sheet_to_json(menuSheet).map(norm);
-      let added = 0, updated = 0, skipped = 0;
+      const rows = window.XLSX.utils.sheet_to_json(wb.Sheets[find('menu') || wb.SheetNames[0]]).map(norm);
+      const items = [], seen = new Set(); let skipped = 0;
+      rows.forEach((r) => {
+        const name = String(r.item || r.name || '').trim(), price = parseInt(String(r.price == null ? '' : r.price).replace(/[^\d]/g, ''), 10);
+        const category = String(r.category || 'Other').trim() || 'Other';
+        if (!name || isNaN(price) || seen.has(name.toLowerCase())) { skipped++; return; }
+        seen.add(name.toLowerCase()); items.push({ name, price, category });
+      });
+      if (!items.length) return toast('No items found. The sheet needs Item and Price columns.');
+      const sp = find('spots');
+      let spots = null;
+      if (sp) {
+        const ss = new Set();
+        spots = window.XLSX.utils.sheet_to_json(wb.Sheets[sp]).map(norm).map((r) => String(r.spot || r.name || '').trim())
+          .filter((n) => n && !ss.has(n.toLowerCase()) && ss.add(n.toLowerCase()));
+      }
+      const keepNames = new Set(items.map((i) => i.name.toLowerCase()));
+      const removeItems = S.menu.filter((m) => !keepNames.has(m.name.trim().toLowerCase()));
+      const removeSpots = spots ? S.spots.filter((x) => !spots.some((n) => n.toLowerCase() === x.name.toLowerCase())) : [];
+      S.imp = { file: file.name, items, spots, removeItems, removeSpots, skipped };
+      render(); window.scrollTo(0, 0);
+    } catch (e) { fail(e); }
+  }
+  async function applyImport() {
+    const imp = S.imp; if (!imp) return;
+    S.busy = true; render();
+    try {
       const existing = {}; S.menu.forEach((m) => { existing[m.name.trim().toLowerCase()] = m; });
       const inserts = [];
-      for (const r of rows) {
-        const name = String(r.item || r.name || '').trim(), price = parseInt(String(r.price || '').replace(/[^\d]/g, ''), 10);
-        const category = String(r.category || 'Other').trim() || 'Other';
-        if (!name || isNaN(price)) { skipped++; continue; }
-        const ex = existing[name.toLowerCase()];
-        if (ex) { const { error } = await sb.from('menu_items').update({ price, category, active: true }).eq('id', ex.id); if (error) throw error; updated++; }
-        else { inserts.push({ name, price, category, sort: S.menu.length + inserts.length }); existing[name.toLowerCase()] = { id: -1 }; }
+      for (let i = 0; i < imp.items.length; i++) {
+        const it = imp.items[i], ex = existing[it.name.toLowerCase()];
+        if (ex) { const { error } = await sb.from('menu_items').update({ name: it.name, price: it.price, category: it.category, active: true, sort: i }).eq('id', ex.id); if (error) throw error; }
+        else inserts.push({ name: it.name, price: it.price, category: it.category, sort: i });
       }
-      if (inserts.length) { const { error } = await sb.from('menu_items').insert(inserts); if (error) throw error; added = inserts.length; }
-      let spotsAdded = 0;
-      const sp = find('spots');
-      if (sp) {
-        const have = new Set(S.spots.map((s) => s.name.toLowerCase()));
-        const sRows = window.XLSX.utils.sheet_to_json(wb.Sheets[sp]).map(norm)
-          .map((r) => String(r.spot || r.name || '').trim()).filter((n) => n && !have.has(n.toLowerCase()) && have.add(n.toLowerCase()));
-        if (sRows.length) { const { error } = await sb.from('spots').insert(sRows.map((name, i) => ({ name, sort: S.spots.length + i }))); if (error) throw error; spotsAdded = sRows.length; }
+      if (inserts.length) { const { error } = await sb.from('menu_items').insert(inserts); if (error) throw error; }
+      if (imp.removeItems.length) { const { error } = await sb.from('menu_items').delete().in('id', imp.removeItems.map((m) => m.id)); if (error) throw error; }
+      if (imp.spots) {
+        const have = {}; S.spots.forEach((x) => { have[x.name.toLowerCase()] = x; });
+        for (let i = 0; i < imp.spots.length; i++) {
+          const n = imp.spots[i], ex = have[n.toLowerCase()];
+          if (ex) { const { error } = await sb.from('spots').update({ name: n, sort: i }).eq('id', ex.id); if (error) throw error; }
+          else { const { error } = await sb.from('spots').insert({ name: n, sort: i }); if (error) throw error; }
+        }
+        if (imp.removeSpots.length) { const { error } = await sb.from('spots').delete().in('id', imp.removeSpots.map((x) => x.id)); if (error) throw error; }
       }
-      toast('Menu: ' + added + ' added, ' + updated + ' updated' + (skipped ? ', ' + skipped + ' rows skipped' : '') + (spotsAdded ? '. Spots added: ' + spotsAdded : ''));
-      await loadCommon(); render();
+      toast('Menu replaced: ' + imp.items.length + ' items' + (imp.spots ? ', ' + imp.spots.length + ' spots' : ''));
+      S.imp = null;
+      await loadCommon();
     } catch (e) { fail(e); }
+    S.busy = false; render();
+  }
+  function importPreview() {
+    const imp = S.imp; if (!imp) return '';
+    const newCount = imp.items.filter((i) => !S.menu.some((m) => m.name.trim().toLowerCase() === i.name.toLowerCase())).length;
+    return '<div class="card new-order"><div class="bold" style="font-size:17px">Replace the menu with ' + esc(imp.file) + '?</div>' +
+      '<div class="small"><b>Items:</b> ' + imp.items.length + ' in the file (' + newCount + ' new, ' + (imp.items.length - newCount) + ' updated)' + (imp.removeItems.length ? '. <b style="color:var(--bad)">' + imp.removeItems.length + ' old item' + (imp.removeItems.length > 1 ? 's' : '') + ' will be removed:</b> ' + esc(imp.removeItems.map((m) => m.name).join(', ')) : '. Nothing will be removed.') + '</div>' +
+      '<div class="small"><b>Spots:</b> ' + (imp.spots ? imp.spots.length + ' in the file' + (imp.removeSpots.length ? '. <b style="color:var(--bad)">Removed:</b> ' + esc(imp.removeSpots.map((x) => x.name).join(', ')) : '. Nothing will be removed.') : 'no Spots sheet in the file, so spots stay as they are.') + '</div>' +
+      (imp.skipped ? '<div class="small muted">' + imp.skipped + ' row' + (imp.skipped > 1 ? 's' : '') + ' skipped (blank, no price, or repeated).</div>' : '') +
+      '<div class="small muted">New items start switched off; the vendor turns them on in Today\'s menu. Past orders and bills are not affected.</div>' +
+      '<div class="pills"><button class="btn ghost" data-act="impcancel">Cancel</button><button class="btn primary" data-act="impapply"' + (S.busy ? ' disabled' : '') + '>' + (S.busy ? 'Replacing…' : 'Replace menu') + '</button></div></div>';
   }
 
   // ---------- events ----------
