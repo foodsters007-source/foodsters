@@ -160,3 +160,17 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px soli
 /* small muted text a touch darker for contrast on cream */
 .muted{color:#57534E}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}.card.item:hover{transform:none}}
+.login-hero .logo{height:auto;width:min(300px,84%);margin:0 auto}
+.card-h{display:flex;align-items:center;gap:10px;margin:0;font-family:Outfit,sans-serif;font-size:19px}
+h3{display:flex;align-items:center;gap:8px;color:#9A3412;letter-spacing:.08em}
+h3::before{content:"";width:8px;height:8px;border-radius:50%;background:#C2410C;flex:none}
+.card{box-shadow:0 1px 2px rgba(28,25,23,.05),0 6px 18px rgba(194,65,12,.06)}
+.top:not(.dark) .signout{box-shadow:0 2px 8px rgba(28,25,23,.18)}
+.new-order{background:#FFF7ED}
+.stat{color:#1C1917}
+.top{flex-wrap:nowrap}
+.top .row{flex-wrap:nowrap;gap:8px}
+.top select{min-height:40px;padding:4px 8px;max-width:140px}
+@media (max-width:420px){.logo{height:36px}.top.dark .logo{height:32px}.signout{padding:0 10px}}
+.signout{white-space:nowrap}
+.top select{max-width:118px}
