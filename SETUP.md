@@ -118,3 +118,7 @@ Tell the vendor his morning routine:
 - **Monthly backup:** the free plan has no automatic backups. Once a month, open **Admin → Settings → Download orders as Excel** and save the file to Google Drive.
 - **Code not arriving:** check Spam or Promotions, then tap **Resend code** after a minute. Brevo's **Transactional → Logs** shows whether it was sent.
 - **Changing things later:** menu, spots and UPI ID change from the Admin panel. If I send you updated app files, upload them on GitHub with **Add file → Upload files** and click **Commit changes**.
+
+
+## Usage meter (Admin → Usage)
+Run `supabase/update-usage.sql` once in Supabase → SQL Editor. The Usage tab then shows how full each free plan is: green = plenty, amber = keep an eye, red = act (download the Excel backup first, then clear old screenshots).

@@ -270,6 +270,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     fire: '<path d="M12 3c3 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-5 3-7 1 2 2 3 3 3 0-3-1-5 0-7z"/>',
     truck: '<path d="M3 7h11v9H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>',
     users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/>',
+    gauge: '<path d="M4 18a8 8 0 1 1 16 0"/><path d="M12 18l4-6"/><circle cx="12" cy="18" r="1.5"/>',
     rupee: '<path d="M6 4h12M6 9h12M9 4c6 0 6 10 0 10H6l8 7"/>',
     list: '<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/>',
     pin: '<path d="M12 21s7-6 7-12a7 7 0 0 0-14 0c0 6 7 12 7 12z"/><circle cx="12" cy="9" r="2.5"/>',
@@ -299,7 +300,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       '<div class="row">' + sw + '<button class="signout' + (dark ? ' dark' : '') + '" data-act="signout">Sign out</button></div></header>';
   }
   function tabbar(tabs) {
-    const TI = { menu: 'menu', lunch: 'cal', orders: 'bag', queue: 'bell', kitchen: 'fire', delivery: 'truck', vlunch: 'users', money: 'rupee', vmenu: 'list', items: 'list', spots: 'pin', settings: 'gear', people: 'users' };
+    const TI = { usage: 'gauge', menu: 'menu', lunch: 'cal', orders: 'bag', queue: 'bell', kitchen: 'fire', delivery: 'truck', vlunch: 'users', money: 'rupee', vmenu: 'list', items: 'list', spots: 'pin', settings: 'gear', people: 'users' };
     return '<nav class="bar" aria-label="Main"><div class="in">' + tabs.map((t) => '<button class="tab' + (S.tab === t[0] ? ' on' : '') + '" data-act="tab" data-v="' + t[0] + '"' + (S.tab === t[0] ? ' aria-current="page"' : '') + '><span class="tab-ico">' + icon(TI[t[0]] || 'food', 22) + '</span><span>' + t[1] + '</span></button>').join('') + '</div></nav>';
   }
 
@@ -379,7 +380,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   // UPI payment QR (amount pre-filled) drawn on the phone; Save button for "scan from gallery"
   const DEFAULT_UPI = 'paytm.s2h4rls@pty';  // canteen's Paytm UPI (same as the flyer); Admin → Settings overrides it
   const upiId = () => ((S.settings && S.settings.upi_id) || '').trim() || DEFAULT_UPI;
-  const APP_VERSION = '7 Dec 2026 · v12';
+  const APP_VERSION = '7 Dec 2026 · v13';
   function upiLink(amount, note) {
     const id = upiId();
     return 'upi://pay?pa=' + id.replace(/[^A-Za-z0-9._@-]/g, '') + '&pn=' + encodeURIComponent('Foodsters Canteen') + (amount ? '&am=' + Number(amount).toFixed(2) : '') + '&cu=INR' + (note ? '&tn=' + encodeURIComponent(note) : '');
@@ -672,6 +673,62 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     return html;
   }
 
+  // ----- admin: free-plan usage meter -----
+  const LIMITS = { db: 500 * 1048576, files: 1024 * 1048576, mau: 50000, mail: 500, vercelGB: 100, vercelReq: 1000000 };
+  const fmtBytes = (b) => b >= 1073741824 ? (b / 1073741824).toFixed(2) + ' GB' : b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(0, Math.round(b / 1024)) + ' KB';
+  const fmtNum = (n) => Number(n || 0).toLocaleString('en-IN');
+  function meter(o) {
+    const pct = Math.min(100, o.limit ? (o.used / o.limit) * 100 : 0);
+    const tone = pct >= 85 ? 'bad' : pct >= 60 ? 'warn' : 'ok';
+    const word = tone === 'bad' ? 'Action needed' : tone === 'warn' ? 'Keep an eye' : 'Plenty left';
+    return '<div class="card usage"><div class="row"><div class="usage-t"><span class="cat-ico ' + o.cls + '">' + icon(o.ico, 18) + '</span><div><div class="bold">' + o.title + '</div><div class="small muted">' + o.svc + '</div></div></div><span class="chip u-' + tone + '">' + word + '</span></div>' +
+      '<div class="usage-num"><b>' + o.usedTxt + '</b> used of ' + o.limitTxt + (o.est ? ' <span class="small muted">(estimate)</span>' : '') + '</div>' +
+      '<div class="ubar" role="progressbar" aria-label="' + o.title + ' used" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.round(pct) + '"><span class="u-' + tone + '" style="width:' + Math.max(pct, 1.5).toFixed(1) + '%"></span></div>' +
+      '<div class="row small"><span class="muted">' + o.leftTxt + ' left</span><b>' + (pct < 1 && pct > 0 ? '<1' : Math.round(pct)) + '%</b></div>' +
+      (o.note ? '<div class="small muted">' + o.note + '</div>' : '') + '</div>';
+  }
+  function adminUsage() {
+    const u = S.usage;
+    if (!u) return '<div class="center muted">Checking usage…</div>';
+    if (u.error) return '<div class="card"><div class="bold">Usage meter not set up yet</div><div class="small muted">Run <b>supabase/update-usage.sql</b> once in Supabase → SQL Editor, then tap Refresh.</div><button class="btn" data-act="usagerefresh">Refresh</button></div>';
+    const opensPerUserMonth = 22 * 4, vercelBytes = (u.mau || 1) * opensPerUserMonth * (S.appBytes || 250000);
+    const items = [
+      { title: 'Database', svc: 'Supabase · orders, menu, people, bills', ico: 'list', cls: 'cat-sky', used: u.db_bytes, limit: LIMITS.db, usedTxt: fmtBytes(u.db_bytes), limitTxt: '500 MB', leftTxt: fmtBytes(LIMITS.db - u.db_bytes),
+        note: 'Foodsters data itself is ' + fmtBytes(u.app_bytes) + ' (' + fmtNum(u.orders) + ' orders so far' + (u.oldest_order ? ', since ' + niceDate(u.oldest_order) : '') + '). The rest is Supabase\'s own system space.' },
+      { title: 'Payment screenshots', svc: 'Supabase Storage', ico: 'download', cls: 'cat-green', used: u.files_bytes, limit: LIMITS.files, usedTxt: fmtBytes(u.files_bytes), limitTxt: '1 GB', leftTxt: fmtBytes(LIMITS.files - u.files_bytes),
+        note: fmtNum(u.files_count) + ' screenshots. Ones older than 30 days are deleted automatically.' },
+      { title: 'Active users this month', svc: 'Supabase Auth', ico: 'users', cls: 'cat-amber', used: u.mau, limit: LIMITS.mau, usedTxt: fmtNum(u.mau), limitTxt: '50,000', leftTxt: fmtNum(LIMITS.mau - u.mau), note: fmtNum(u.users) + ' people have an account in total.' },
+      { title: 'Login emails today', svc: 'Gmail (foodsters007@gmail.com)', ico: 'bell', cls: 'cat-orange', used: u.logins_today, limit: LIMITS.mail, usedTxt: fmtNum(u.logins_today), limitTxt: '500 a day', leftTxt: fmtNum(LIMITS.mail - u.logins_today), est: true,
+        note: 'Counted from today\'s sign-ins. Resets every 24 hours.' },
+      { title: 'Website data sent', svc: 'Vercel · this month', ico: 'truck', cls: 'cat-rose', used: vercelBytes, limit: LIMITS.vercelGB * 1073741824, usedTxt: fmtBytes(vercelBytes), limitTxt: '100 GB a month', leftTxt: fmtBytes(LIMITS.vercelGB * 1073741824 - vercelBytes), est: true,
+        note: 'Worked out from ' + fmtNum(u.mau) + ' active users opening the ' + fmtBytes(S.appBytes || 250000) + ' app about 4 times a school day. Exact figure: Vercel → Usage.' }
+    ];
+    const worst = Math.max.apply(null, items.map((i) => (i.used / i.limit) * 100));
+    const head = worst >= 85
+      ? '<div class="card u-banner u-bad-b"><div class="bold">Something is nearly full</div><div class="small">First download a backup (Settings → Download orders as Excel), then clear old screenshots below or ask me for a data clean-up.</div></div>'
+      : worst >= 60 ? '<div class="card u-banner u-warn-b"><div class="bold">Getting fuller</div><div class="small">No action yet. Keep monthly Excel backups and check again next month.</div></div>'
+        : '<div class="card u-banner u-ok-b"><div class="bold">Everything is well within the free plans</div><div class="small">Nothing to do. Check back once a month.</div></div>';
+    return head + '<div class="row"><span class="small muted">Checked ' + timeOf(u.at) + '</span><button class="btn ghost" data-act="usagerefresh">' + icon('gear', 16) + ' Refresh</button></div>' +
+      items.map(meter).join('') +
+      '<div class="card"><div class="usage-t"><span class="cat-ico cat-stone">' + icon('list', 18) + '</span><div><div class="bold">Not measured here</div></div></div>' +
+      '<div class="small"><b>Supabase data transfer</b> (5 GB a month): mostly screenshot views, so very low. Exact figure on the Supabase usage page.</div>' +
+      '<div class="small"><b>Vercel requests</b> (1 million a month): far below. Exact figure on the Vercel dashboard → Usage.</div>' +
+      '<div class="small"><b>GitHub</b>: the app is about ' + fmtBytes(S.appBytes || 250000) + ', far below any GitHub limit. Nothing to watch.</div>' +
+      '<div class="pills"><a class="btn ghost" href="https://supabase.com/dashboard/project/' + ((window.FOODSTERS_CONFIG.SUPABASE_URL.match(/\/\/([a-z0-9]+)\./) || [])[1] || '') + '/usage" target="_blank" rel="noopener">Open Supabase usage</a><a class="btn ghost" href="https://vercel.com/dashboard" target="_blank" rel="noopener">Open Vercel</a></div></div>' +
+      '<div class="card"><div class="bold">Free up space: clear payment screenshots</div><div class="small muted">Deletes the screenshot images only. Orders, totals and paid status stay.</div>' +
+      '<div class="pills"><button class="btn ghost" data-act="clearshots" data-v="7">Older than 7 days</button><button class="btn ghost" data-act="clearshots" data-v="0">All screenshots</button></div></div>';
+  }
+  async function loadUsage() {
+    const r = await sb.rpc('admin_usage');
+    S.usage = r.error ? { error: r.error.message } : Object.assign({ at: new Date().toISOString() }, r.data);
+    if (!S.appBytes) {
+      try {
+        const sizes = await Promise.all(['index.html', 'app.js', 'styles.css'].map((f) => fetch(f, { cache: 'force-cache' }).then((x) => x.blob()).then((b) => b.size).catch(() => 0)));
+        S.appBytes = sizes.reduce((a, b) => a + b, 0) + 60000;
+      } catch (e) { S.appBytes = 250000; }
+    }
+  }
+
   // ----- admin -----
   function adminItems() {
     return importPreview() + '<div class="card"><h2 class="card-h"><span class="cat-ico cat-green">' + icon('list', 18) + '</span>Upload menu from Excel</h2><div class="small muted">Columns: <b>Item</b>, <b>Price</b>, <b>Category</b>. An optional sheet named <b>Spots</b> with a <b>Spot</b> column sets the delivery spots. <b>Uploading replaces the whole menu</b>: items (and spots) not in the file are removed. You\'ll see a preview first.</div>' +
@@ -706,7 +763,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   const TABS = {
     staff: [['menu', 'Menu'], ['lunch', 'Subscription'], ['orders', 'My orders']],
     vendor: [['queue', 'Orders'], ['kitchen', 'Kitchen'], ['delivery', 'Delivery'], ['vlunch', 'Subscribers'], ['money', 'Money'], ['vmenu', 'Menu']],
-    admin: [['items', 'Items'], ['spots', 'Spots'], ['settings', 'Settings'], ['people', 'People']]
+    admin: [['items', 'Items'], ['spots', 'Spots'], ['settings', 'Settings'], ['people', 'People'], ['usage', 'Usage']]
   };
   function render() {
     if (!S.session) { app.innerHTML = viewLogin(); return; }
@@ -714,7 +771,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     if (!S.profile.name) { app.innerHTML = viewName(); return; }
     const tabs = TABS[S.mode];
     if (!S.tab || (!tabs.some((t) => t[0] === S.tab) && S.tab !== 'cart')) S.tab = tabs[0][0];
-    const V = { menu: staffMenu, cart: staffCart, orders: staffOrders, queue: vendorQueue, kitchen: vendorKitchen, delivery: vendorDelivery, vmenu: vendorMenu, today: vendorToday, lunch: staffLunch, vlunch: vendorLunch, money: vendorMoney, items: adminItems, spots: adminSpots, settings: adminSettings, people: adminPeople };
+    const V = { menu: staffMenu, cart: staffCart, orders: staffOrders, queue: vendorQueue, kitchen: vendorKitchen, delivery: vendorDelivery, vmenu: vendorMenu, today: vendorToday, lunch: staffLunch, vlunch: vendorLunch, money: vendorMoney, items: adminItems, usage: adminUsage, spots: adminSpots, settings: adminSettings, people: adminPeople };
     const y = window.scrollY;
     app.innerHTML = header(S.mode === 'vendor') + '<main class="main">' + V[S.tab]() + '</main>' + (S.tab === 'cart' ? '' : tabbar(tabs)) +
       (S.anim ? '<div class="anim-overlay" data-act="closeanim" role="status">' + animBlock(S.anim.kind, true) + (S.anim.token ? '<div class="token" style="margin-top:4px">Token #' + S.anim.token + '</div>' : '') + '</div>' : '');
@@ -762,7 +819,25 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       if (error) return fail(error);
       S.profile.name = n; render();
     },
-    tab(d) { S.tab = d.v; if (d.v === 'vmenu') S.pick = null; window.scrollTo(0, 0); render(); },
+    tab(d) { S.tab = d.v; if (d.v === 'vmenu') S.pick = null; window.scrollTo(0, 0); render(); if (d.v === 'usage') { S.usage = null; render(); loadUsage().then(render).catch(fail); } },
+    async usagerefresh() { S.usage = null; render(); await loadUsage(); render(); },
+    async clearshots(d) {
+      const days = Number(d.v);
+      if (!confirmSafe(days ? 'Delete screenshots older than ' + days + ' days?' : 'Delete ALL payment screenshots?')) return;
+      try {
+        const cut = new Date(Date.now() - days * 864e5).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+        let q = sb.from('orders').select('id,screenshot_path').not('screenshot_path', 'is', null).limit(1000);
+        if (days) q = q.lt('order_date', cut); else q = q.lte('order_date', today());
+        const { data, error } = await q; if (error) throw error;
+        const b = await sb.from('monthly_bills').select('user_id,month,screenshot_path').not('screenshot_path', 'is', null);
+        const paths = data.map((o) => o.screenshot_path).concat(days ? [] : (b.data || []).map((x) => x.screenshot_path));
+        if (!paths.length) { toast('No screenshots to clear'); return; }
+        for (let i = 0; i < paths.length; i += 100) { const rm = await sb.storage.from('screenshots').remove(paths.slice(i, i + 100)); if (rm.error) throw rm.error; }
+        if (data.length) { const up = await sb.from('orders').update({ screenshot_path: null }).in('id', data.map((o) => o.id)); if (up.error) throw up.error; }
+        toast(paths.length + ' screenshot' + (paths.length === 1 ? '' : 's') + ' cleared');
+        await loadUsage(); render();
+      } catch (e) { fail(e); }
+    },
     add(d) { S.cart[d.id] = (S.cart[d.id] || 0) + 1; saveCart(); render(); },
     sub(d) { S.cart[d.id] = Math.max(0, (S.cart[d.id] || 0) - 1); if (!S.cart[d.id]) delete S.cart[d.id]; saveCart(); render(); },
     when(d) { S.when = d.v; render(); },
@@ -1061,7 +1136,10 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   });
   function autoAlerts() {
     if (S.sound || !S.alertsWanted || !S.profile || S.mode === 'staff') return;
-    startAlerts(); render();
+    startAlerts();
+    // redraw after the tap finishes, so the first tap still reaches its button
+    let t; const go = () => { clearTimeout(t); document.removeEventListener('click', go); setTimeout(render, 0); };
+    document.addEventListener('click', go); t = setTimeout(go, 1500);
   }
   document.addEventListener('pointerdown', autoAlerts, true);
   document.addEventListener('keydown', autoAlerts, true);
