@@ -174,3 +174,7 @@ h3::before{content:"";width:8px;height:8px;border-radius:50%;background:#C2410C;
 @media (max-width:420px){.logo{height:36px}.top.dark .logo{height:32px}.signout{padding:0 10px}}
 .signout{white-space:nowrap}
 .top select{max-width:118px}
+/* inputs/selects never inherit header text colour */
+select,input,textarea{color:#1C1917;background-color:#FFFFFF}
+.top.dark select{background:#FFFFFF;color:#1C1917;border-color:#FFFFFF}
+input[type=date],input[type=month],input[type=time]{min-height:46px;border-radius:12px;border:1px solid #D6D3D1;background:#fff;padding:8px 12px;width:100%;box-sizing:border-box;font:inherit;color:#1C1917}

@@ -288,7 +288,7 @@
     const p = S.profile;
     const sw = p.role === 'admin'
       ? '<select data-change="mode" aria-label="Switch view" style="width:auto;min-height:38px">' +
-        [['staff', 'Order food'], ['vendor', 'Canteen view'], ['admin', 'Admin']].map((m) => '<option value="' + m[0] + '"' + (S.mode === m[0] ? ' selected' : '') + '>' + m[1] + '</option>').join('') + '</select>'
+        [['staff', 'Order'], ['vendor', 'Canteen'], ['admin', 'Admin']].map((m) => '<option value="' + m[0] + '"' + (S.mode === m[0] ? ' selected' : '') + '>' + m[1] + '</option>').join('') + '</select>'
       : '';
     return '<header class="top' + (dark ? ' dark' : '') + '"><div class="brandbox"><span class="logo-pill">' + '<img class="logo" src="' + LOGO_SRC + '" alt="Foodster\'s" width="554" height="158">' + '</span><span class="who">' + esc(p.name || p.email || '') + (dark ? ' · Canteen' : '') + '</span></div>' +
       '<div class="row">' + sw + '<button class="signout' + (dark ? ' dark' : '') + '" data-act="signout">Sign out</button></div></header>';
@@ -379,7 +379,7 @@
     return path;
   }
   function upiBox(amount, change, id) {
-    return '<div class="small">Pay <b>' + rs(amount) + '</b> to <b style="word-break:break-all">' + esc(S.settings.upi_id || 'UPI ID not set yet') + '</b>' + (S.settings.upi_id ? ' <button class="btn ghost" data-act="copyupi" style="min-height:32px;padding:0 10px">Copy</button>' : '') + ', then upload the screenshot.</div>' +
+    return '<div class="small">Pay <b>' + rs(amount) + '</b> to <b style="word-break:break-all">' + esc(S.settings.upi_id || 'UPI ID not set yet') + '</b>' + (S.settings.upi_id ? ' <button class="btn ghost" data-act="copyupi" style="min-height:40px;padding:0 12px">Copy</button>' : '') + ', then upload the screenshot.</div>' +
       '<label class="btn primary" for="' + change + id + '" style="display:flex;align-items:center;justify-content:center">Upload payment screenshot</label>' +
       '<input id="' + change + id + '" type="file" accept="image/*" data-change="' + change + '" data-id="' + id + '" style="display:none">';
   }
@@ -433,8 +433,8 @@
     if (!editing) {
       const spot = upcoming[0] ? upcoming[0].spot : (bookedToday() || {}).spot;
       html += '<div class="card"><div class="row"><span class="bold" style="font-size:17px">My lunch subscription</span><span class="chip c-delivered">Active</span></div>' +
-        '<div class="small muted">' + upcoming.length + ' upcoming lunch day' + (upcoming.length === 1 ? '' : 's') + (spot ? ' · delivered to ' + esc(spot) : '') + '. Tap ✕ to cancel a day (until the day before).</div>' +
-        '<div class="row wrap" style="justify-content:flex-start;gap:6px">' + (upcoming.length ? upcoming.map((d) => '<span class="daychip">' + niceDate(d.day) + ' <button class="daychip-x" data-act="lcancel" data-v="' + d.day + '" aria-label="Cancel lunch on ' + niceDate(d.day) + '">✕</button></span>').join('') : '<span class="small muted">No upcoming days. Only today is booked.</span>') + '</div>' +
+        (upcoming.length ? '<div class="small muted">' + upcoming.length + ' upcoming lunch day' + (upcoming.length === 1 ? '' : 's') + (spot ? ' · delivered to ' + esc(spot) : '') + '. Tap ✕ to cancel a day (until the day before).</div>' : '') +
+        '<div class="row wrap" style="justify-content:flex-start;gap:6px">' + (upcoming.length ? upcoming.map((d) => '<span class="daychip">' + niceDate(d.day) + ' <button class="daychip-x" data-act="lcancel" data-v="' + d.day + '" aria-label="Cancel lunch on ' + niceDate(d.day) + '">✕</button></span>').join('') : '<span class="small muted">Only today is booked. Tap Edit days to add more.</span>') + '</div>' +
         '<div class="pills"><button class="btn primary" data-act="subedit">Edit days</button><button class="btn bad" data-act="subcancel">Cancel subscription</button></div></div>';
     } else {
       const booked = new Set(S.lunchDays.filter((d) => monthOf(d.day) === m).map((d) => d.day));
@@ -674,7 +674,7 @@
   function adminPeople() {
     return '<div class="small muted">Everyone who has signed in. Set the canteen person to <b>vendor</b>.</div>' +
       S.people.map((p) => '<div class="card"><div class="row"><div><div class="bold">' + esc(p.name || '(no name yet)') + '</div><div class="small muted" style="word-break:break-all">' + esc(p.email) + '</div></div>' +
-        '<select style="width:auto" data-change="role" data-id="' + p.id + '"' + (p.id === S.profile.id ? ' disabled' : '') + '>' + ['staff', 'vendor', 'admin'].map((r) => '<option' + (p.role === r ? ' selected' : '') + '>' + r + '</option>').join('') + '</select></div></div>').join('');
+        '<select style="width:auto" aria-label="Role for ' + esc(p.name || p.email) + '" data-change="role" data-id="' + p.id + '"' + (p.id === S.profile.id ? ' disabled' : '') + '>' + ['staff', 'vendor', 'admin'].map((r) => '<option' + (p.role === r ? ' selected' : '') + '>' + r + '</option>').join('') + '</select></div></div>').join('');
   }
 
   // ---------- render ----------
