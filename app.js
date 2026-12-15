@@ -380,7 +380,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   // UPI payment QR (amount pre-filled) drawn on the phone; Save button for "scan from gallery"
   const DEFAULT_UPI = 'paytm.s2h4rls@pty';  // canteen's Paytm UPI (same as the flyer); Admin → Settings overrides it
   const upiId = () => ((S.settings && S.settings.upi_id) || '').trim() || DEFAULT_UPI;
-  const APP_VERSION = '7 Dec 2026 · v14';
+  const APP_VERSION = '15 Dec 2026 · v15';
   function upiLink(amount, note) {
     const id = upiId();
     return 'upi://pay?pa=' + id.replace(/[^A-Za-z0-9._@-]/g, '') + '&pn=' + encodeURIComponent('Foodsters Canteen') + (amount ? '&am=' + Number(amount).toFixed(2) : '') + '&cu=INR' + (note ? '&tn=' + encodeURIComponent(note) : '');
@@ -581,8 +581,14 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     items.forEach((m) => {
       if (m.category !== cat) { cat = m.category; html += '<div class="small muted bold" style="margin-top:6px">' + esc(cat) + '</div>'; }
       const on = S.pick.has(m.id);
-      html += '<label class="row" style="border-bottom:1px solid var(--soft);padding:6px 0;cursor:pointer"><span><span style="font-weight:500">' + esc(m.name) + '</span> <span class="small muted">' + rs(m.price) + '</span></span>' +
-        '<input type="checkbox" data-change="pick" data-id="' + m.id + '"' + (on ? ' checked' : '') + ' style="width:24px;height:24px;min-height:0"></label>';
+      if (S.editItem === m.id) {
+        html += '<div class="edit-item"><div class="grid2"><input id="eni" type="text" value="' + esc(m.name) + '" aria-label="Item name"><input id="enp" type="number" min="0" inputmode="numeric" value="' + m.price + '" aria-label="Price in rupees"></div>' +
+          '<div class="row"><button class="btn ghost" data-act="vedit" data-id="">Cancel</button><button class="btn primary" data-act="vsaveitem" data-id="' + m.id + '">Save</button></div></div>';
+        return;
+      }
+      html += '<div class="row menu-row"><label class="row grow" style="cursor:pointer"><span><span style="font-weight:500">' + esc(m.name) + '</span> <span class="small muted">' + rs(m.price) + '</span></span>' +
+        '<input type="checkbox" data-change="pick" data-id="' + m.id + '"' + (on ? ' checked' : '') + ' style="width:24px;height:24px;min-height:0"></label>' +
+        '<button class="btn ghost edit-btn" data-act="vedit" data-id="' + m.id + '" aria-label="Edit ' + esc(m.name) + '">Edit</button></div>';
     });
     const cats = Array.from(new Set(S.menu.map((m) => m.category).filter(Boolean)));
     html += '</div><div class="card"><div class="bold">Add a new item</div><div class="small muted">It goes on today\'s menu straight away and stays in the list for later days.</div>' +
@@ -820,6 +826,15 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       S.profile.name = n; render();
     },
     tab(d) { S.tab = d.v; if (d.v === 'vmenu') S.pick = null; window.scrollTo(0, 0); render(); if (d.v === 'usage') { S.usage = null; render(); loadUsage().then(render).catch(fail); } },
+    vedit(d) { S.editItem = d.id ? Number(d.id) : null; render(); const f = document.getElementById('eni'); if (f) f.focus(); },
+    async vsaveitem(d) {
+      const name = document.getElementById('eni').value.trim(), price = Number(document.getElementById('enp').value);
+      if (!name) return toast('Enter the item name');
+      if (!(price >= 0) || document.getElementById('enp').value === '') return toast('Enter a valid price');
+      const { error } = await sb.rpc('vendor_edit_item', { p_id: Number(d.id), p_name: name, p_price: Math.round(price) });
+      if (error) return fail(error);
+      S.editItem = null; await loadCommon(); toast('Saved: ' + name + ' ' + rs(Math.round(price))); render();
+    },
     async usagerefresh() { S.usage = null; render(); await loadUsage(); render(); },
     async clearshots(d) {
       const days = Number(d.v);
