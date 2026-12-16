@@ -209,3 +209,6 @@ html,body{color:#1C1917}
 .menu-row .grow{flex:1;padding:6px 0}
 .edit-btn{min-height:44px;padding:0 14px}
 .edit-item{display:flex;flex-direction:column;gap:8px;padding:10px;margin:6px 0;border:2px solid #FDBA74;border-radius:14px;background:#FFF7ED}
+/* share today's menu */
+.share-card textarea{width:100%;font:inherit;font-size:14px;line-height:1.45;padding:10px;border:1px solid #D6D3D1;border-radius:12px;background:#FFFFFF;color:#1C1917;resize:vertical}
+.share-card .btn{text-decoration:none;display:inline-flex;align-items:center;justify-content:center}

@@ -380,7 +380,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   // UPI payment QR (amount pre-filled) drawn on the phone; Save button for "scan from gallery"
   const DEFAULT_UPI = 'paytm.s2h4rls@pty';  // canteen's Paytm UPI (same as the flyer); Admin → Settings overrides it
   const upiId = () => ((S.settings && S.settings.upi_id) || '').trim() || DEFAULT_UPI;
-  const APP_VERSION = '15 Dec 2026 · v15';
+  const APP_VERSION = '16 Dec 2026 · v16';
   function upiLink(amount, note) {
     const id = upiId();
     return 'upi://pay?pa=' + id.replace(/[^A-Za-z0-9._@-]/g, '') + '&pn=' + encodeURIComponent('Foodsters Canteen') + (amount ? '&am=' + Number(amount).toFixed(2) : '') + '&cu=INR' + (note ? '&tn=' + encodeURIComponent(note) : '');
@@ -567,15 +567,37 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     const last = past[past.length - 1];
     return last ? S.menu.filter((m) => m.active && m.available_on === last).map((m) => m.id) : [];
   }
+  // ----- WhatsApp message for today's menu -----
+  const ORDER_LINK = /^https:/.test(location.origin) ? location.origin : 'https://foodsters.vercel.app';
+  function menuMessage() {
+    const items = S.menu.filter(isAvail);
+    const h = Number(new Date().toLocaleString('en-GB', { timeZone: 'Asia/Kolkata', hour: 'numeric', hour12: false }));
+    const hello = h < 12 ? 'Good morning' : h < 16 ? 'Good afternoon' : 'Good evening';
+    const day = new Date(today() + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' });
+    let cat = null, body = '';
+    items.forEach((m) => {
+      if (m.category !== cat) { cat = m.category; body += '\n*' + (cat || 'Menu') + '*\n'; }
+      body += '• ' + m.name + ' – ₹' + m.price + '\n';
+    });
+    return '🍽️ *Foodster\'s – Today\'s Menu*\n📅 ' + day + '\n\n' + hello + ', everyone! 😊 Here\'s what\'s fresh from the canteen today:\n' + body +
+      '\n🛵 We deliver to your staff room or spot.\n💳 Pay by cash or UPI.\n\n👉 *Order here:* ' + ORDER_LINK + '\n\nThank you! 🙏\n– Foodster\'s Canteen';
+  }
+  function shareCard() {
+    const msg = menuMessage();
+    return '<div class="card share-card' + (S.justOpened ? ' new-order' : '') + '"><h2 class="card-h"><span class="cat-ico cat-green">' + icon('bell', 18) + '</span>Share today\'s menu on WhatsApp</h2>' +
+      '<div class="small muted">' + (S.justOpened ? 'Menu is open! ' : '') + 'Copy this message and paste it in the school WhatsApp group. The order link is included.</div>' +
+      '<textarea id="sharemsg" readonly rows="9" aria-label="WhatsApp message">' + esc(msg) + '</textarea>' +
+      '<div class="pills"><button class="btn primary" data-act="copymenu">Copy message</button><a class="btn ok" href="https://wa.me/?text=' + encodeURIComponent(msg) + '" target="_blank" rel="noopener">Open WhatsApp</a></div></div>';
+  }
   function vendorMenu() {
     const items = S.menu.filter((m) => m.active);
     if (!items.length) return '<div class="center muted">No menu items yet. The admin adds them.</div>';
     const open = menuOpenToday();
     if (!S.pick) S.pick = new Set(open ? items.filter(isAvail).map((m) => m.id) : lastDayIds());
     const n = S.pick.size;
-    let html = open
+    let html = (open ? shareCard() : '') + (open
       ? '<div class="note ok-note">Today\'s menu is open. Untick anything that runs out, then tap Update.</div>'
-      : '<div class="card new-order"><div class="bold" style="font-size:17px">Good morning! Set today\'s menu</div><div class="small muted">Staff can\'t order until you open it. Tick what you\'re making today.</div></div>';
+      : '<div class="card new-order"><div class="bold" style="font-size:17px">Good morning! Set today\'s menu</div><div class="small muted">Staff can\'t order until you open it. Tick what you\'re making today.</div></div>');
     html += '<div class="row wrap" style="justify-content:flex-start"><button class="btn ghost" data-act="picklast">Same as last time</button><button class="btn ghost" data-act="pickall">Select all</button><button class="btn ghost" data-act="picknone">Clear</button></div>';
     let cat = null; html += '<div class="card">';
     items.forEach((m) => {
@@ -1016,7 +1038,14 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       if (error) return fail(error);
       await loadCommon(); S.pick = null;
       toast(ids.length ? 'Today\'s menu is open: ' + ids.length + ' items' : 'Menu closed for today');
-      S.tab = 'queue'; render();
+      if (ids.length) { S.tab = 'vmenu'; S.justOpened = true; render(); window.scrollTo(0, 0); setTimeout(() => { S.justOpened = false; }, 100); }
+      else { S.tab = 'queue'; render(); }
+    },
+    copymenu() {
+      const t = document.getElementById('sharemsg'), msg = t ? t.value : menuMessage();
+      const done = () => toast('Message copied. Paste it in WhatsApp');
+      if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(msg).then(done, () => { t.select(); document.execCommand('copy'); done(); });
+      else { t.select(); document.execCommand('copy'); done(); }
     },
     async avail(d) { const { error } = await sb.rpc('set_item_today', { p_id: Number(d.id), p_available: d.v === '1' }); if (error) return fail(error); await loadCommon(); render(); },
     async additem() {
