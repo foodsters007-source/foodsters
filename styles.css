@@ -212,3 +212,21 @@ html,body{color:#1C1917}
 /* share today's menu */
 .share-card textarea{width:100%;font:inherit;font-size:14px;line-height:1.45;padding:10px;border:1px solid #D6D3D1;border-radius:12px;background:#FFFFFF;color:#1C1917;resize:vertical}
 .share-card .btn{text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+/* canteen: phone order */
+.po-sug{display:flex;flex-direction:column;border:1px solid #E7E5E4;border-radius:12px;overflow:hidden;margin-top:6px}
+.po-sg{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:48px;padding:0 12px;background:#fff;border:0;border-bottom:1px solid #F5F5F4;font:inherit;font-size:15px;color:#1C1917;text-align:left;cursor:pointer}
+.po-sg small{color:#57534E;font-size:12px;white-space:nowrap}
+.po-sg:hover{background:#FFF7ED}
+.po-new{background:#FFFBEB;color:#92400E}.po-new small{color:#92400E}
+.po-chip{display:inline-flex;align-items:center;gap:6px;background:#DCFCE7;color:#166534;border-radius:999px;padding:4px 4px 4px 14px;font-weight:600;font-size:15px}
+.po-chip.po-nw{background:#FEF3C7;color:#92400E}
+.po-chip button{border:0;background:transparent;color:inherit;min-width:44px;min-height:44px;border-radius:999px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+.po-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+@media (min-width:700px){.po-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.po-tile{position:relative;min-height:64px;border:1px solid #E7E5E4;border-radius:14px;background:#fff;font:inherit;font-size:15px;font-weight:500;color:#1C1917;text-align:left;padding:8px 12px;cursor:pointer}
+.po-tile small{display:block;color:#57534E;font-size:13px;font-weight:400}
+.po-tile.on{border:2px solid #C2410C;background:#FFF7ED}
+.po-q{position:absolute;top:6px;right:8px;background:#C2410C;color:#fff;border-radius:999px;min-width:24px;height:24px;font-size:13px;display:flex;align-items:center;justify-content:center}
+.po-line{border-bottom:1px solid var(--soft);padding:4px 0}
+.chip.c-phone{background:#E0F2FE;color:#075985;display:inline-flex;align-items:center;gap:4px;vertical-align:middle}
+.qty{display:inline-flex;align-items:center;gap:8px}.qty .btn{min-width:44px;min-height:44px;padding:0}

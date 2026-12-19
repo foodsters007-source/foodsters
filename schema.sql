@@ -520,3 +520,86 @@ begin
   if not found then raise exception 'Item not found'; end if;
 end $$;
 grant execute on function public.vendor_edit_item(bigint, text, integer) to authenticated;
+
+
+-- ---------- Phone orders (also in update-phone-orders.sql) ----------
+
+-- Names typed by the canteen for people who are not app members
+create table if not exists public.phone_customers (
+  id bigint generated always as identity primary key,
+  name text not null,
+  created_at timestamptz not null default now()
+);
+create unique index if not exists phone_customers_name_idx on public.phone_customers (lower(name));
+alter table public.phone_customers enable row level security;
+drop policy if exists "canteen and admin see phone customers" on public.phone_customers;
+create policy "canteen and admin see phone customers" on public.phone_customers for select
+  using (public.my_role() in ('vendor','admin'));
+grant select on public.phone_customers to authenticated;
+
+-- Orders: mark where they came from; phone orders for non-members have no account
+alter table public.orders add column if not exists source text not null default 'app';
+alter table public.orders drop constraint if exists orders_source_check;
+alter table public.orders add constraint orders_source_check check (source in ('app','phone'));
+alter table public.orders add column if not exists phone_customer_id bigint references public.phone_customers(id) on delete set null;
+alter table public.orders alter column user_id drop not null;
+
+-- Canteen places a phone order for a member (p_user) or a phone customer (p_customer / p_new_name)
+create or replace function public.vendor_place_order(
+  p_user uuid, p_customer bigint, p_new_name text, p_items jsonb, p_spot text, p_pay text, p_note text
+) returns public.orders
+language plpgsql security definer set search_path = public as $$
+declare
+  v_today date := (now() at time zone 'Asia/Kolkata')::date;
+  v_items jsonb := '[]'::jsonb;
+  v_total integer := 0;
+  v_row record;
+  v_name text;
+  v_cust bigint := p_customer;
+  v_new text := btrim(regexp_replace(coalesce(p_new_name, ''), '\s+', ' ', 'g'));
+  v_token integer;
+  v_order public.orders;
+begin
+  if my_role() not in ('vendor','admin') then raise exception 'Not allowed'; end if;
+  if p_pay not in ('cash','upi') then raise exception 'Choose cash or UPI'; end if;
+  if coalesce(btrim(p_spot), '') = '' then raise exception 'Choose where to deliver'; end if;
+
+  if p_user is not null then
+    select coalesce(nullif(name,''), email, phone) into v_name from profiles where id = p_user;
+    if v_name is null then raise exception 'Member not found'; end if;
+    v_cust := null;
+  elsif v_new <> '' then
+    if length(v_new) < 2 then raise exception 'Enter at least 2 letters of the name'; end if;
+    select id, name into v_cust, v_name from phone_customers where lower(name) = lower(v_new);
+    if v_cust is null then
+      insert into phone_customers (name) values (v_new) returning id, name into v_cust, v_name;
+    end if;
+  elsif v_cust is not null then
+    select name into v_name from phone_customers where id = v_cust;
+    if v_name is null then raise exception 'Name not found'; end if;
+  else
+    raise exception 'Choose who the order is for';
+  end if;
+
+  for v_row in
+    select m.id, m.name, m.price, (x->>'qty')::int as qty, m.active
+    from jsonb_array_elements(p_items) x join menu_items m on m.id = (x->>'id')::bigint
+  loop
+    if v_row.qty is null or v_row.qty < 1 or v_row.qty > 50 then continue; end if;
+    if not v_row.active then raise exception '% is not on the menu', v_row.name; end if;
+    v_items := v_items || jsonb_build_object('id',v_row.id,'name',v_row.name,'price',v_row.price,'qty',v_row.qty);
+    v_total := v_total + v_row.price * v_row.qty;
+  end loop;
+  if jsonb_array_length(v_items) = 0 then raise exception 'Add at least one item'; end if;
+
+  perform pg_advisory_xact_lock(hashtext('foodsters_token_' || v_today));
+  select coalesce(max(token),0) + 1 into v_token from orders where order_date = v_today;
+
+  insert into orders (order_date, token, user_id, phone_customer_id, source, customer_name, items, total,
+                      spot, note, pay, status)
+  values (v_today, v_token, p_user, v_cust, 'phone', v_name, v_items, v_total,
+          btrim(p_spot), nullif(left(btrim(coalesce(p_note,'')),200),''), p_pay, 'accepted')
+  returning * into v_order;
+  return v_order;
+end $$;
+grant execute on function public.vendor_place_order(uuid, bigint, text, jsonb, text, text, text) to authenticated;

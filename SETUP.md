@@ -122,3 +122,7 @@ Tell the vendor his morning routine:
 
 ## Usage meter (Admin → Usage)
 Run `supabase/update-usage.sql` once in Supabase → SQL Editor. The Usage tab then shows how full each free plan is: green = plenty, amber = keep an eye, red = act (download the Excel backup first, then clear old screenshots).
+
+
+## Phone orders (Canteen → Orders → + Phone order)
+Run `supabase/update-phone-orders.sql` once. The canteen picks an app member or types a new name under "Order for"; new names are saved as phone customers and suggested next time.

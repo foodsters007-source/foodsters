@@ -133,7 +133,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     if (channel) sb.removeChannel(channel);
     channel = sb.channel('fs-live')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, (p) => {
-        if (p.eventType === 'INSERT' && S.mode !== 'staff' && p.new) announce(p.new);
+        if (p.eventType === 'INSERT' && S.mode !== 'staff' && p.new && p.new.source !== 'phone') announce(p.new);
         if (p.eventType === 'UPDATE' && S.mode === 'staff' && p.new && p.old && p.new.status !== p.old.status) toast('Order #' + p.new.token + ': ' + STATUS[p.new.status]);
         if (p.eventType === 'UPDATE' && S.mode === 'staff' && p.new && ['accepted', 'preparing', 'ready', 'delivered'].includes(p.new.status) && (!p.old || p.old.status !== p.new.status)) showAnim(p.new.status, p.new.token);
         loadOrders().then(loadExtra).then(render).catch(fail);
@@ -269,6 +269,10 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/>',
     fire: '<path d="M12 3c3 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-5 3-7 1 2 2 3 3 3 0-3-1-5 0-7z"/>',
     truck: '<path d="M3 7h11v9H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>',
+    back: '<path d="M15 6l-6 6 6 6"/>',
+    x: '<path d="M6 6l12 12M18 6L6 18"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    phone: '<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/>',
     users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/>',
     gauge: '<path d="M4 18a8 8 0 1 1 16 0"/><path d="M12 18l4-6"/><circle cx="12" cy="18" r="1.5"/>',
     rupee: '<path d="M6 4h12M6 9h12M9 4c6 0 6 10 0 10H6l8 7"/>',
@@ -380,7 +384,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   // UPI payment QR (amount pre-filled) drawn on the phone; Save button for "scan from gallery"
   const DEFAULT_UPI = 'paytm.s2h4rls@pty';  // canteen's Paytm UPI (same as the flyer); Admin → Settings overrides it
   const upiId = () => ((S.settings && S.settings.upi_id) || '').trim() || DEFAULT_UPI;
-  const APP_VERSION = '16 Dec 2026 · v16';
+  const APP_VERSION = '19 Dec 2026 · v17';
   function upiLink(amount, note) {
     const id = upiId();
     return 'upi://pay?pa=' + id.replace(/[^A-Za-z0-9._@-]/g, '') + '&pn=' + encodeURIComponent('Foodsters Canteen') + (amount ? '&am=' + Number(amount).toFixed(2) : '') + '&cu=INR' + (note ? '&tn=' + encodeURIComponent(note) : '');
@@ -495,13 +499,14 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       (S.sound ? '<button class="chip c-ready chip-btn" data-act="soundoff" aria-pressed="true">' + icon('bell', 16) + ' Alerts on</button>' : (S.alertsWanted ? '<span class="chip c-new">' + icon('bell', 16) + ' Tap anywhere to start alerts</span>' : '<button class="btn primary" data-act="sound">Turn on alerts</button>')) + '</div>' +
       '<div class="row wrap" style="justify-content:flex-start"><button class="btn ghost" data-act="voice">' + (S.voice ? 'Voice: on' : 'Voice: off') + '</button><button class="btn ghost" data-act="lang">' + (S.lang === 'hi' ? 'भाषा: हिंदी' : 'Language: English') + '</button><button class="btn ghost" data-act="testalert">Test alert</button></div>';
     const doneList = S.orders.filter((o) => !['new', 'accepted', 'preparing', 'ready'].includes(o.status));
+    html += '<button class="btn primary" data-act="phoneorder">' + icon('plus', 18) + ' Phone order</button>';
     html += '<div class="pills"><button class="btn' + (S.qview === 'open' ? ' on' : ' ghost') + '" data-act="qview" data-v="open">Open (' + open.length + ')</button><button class="btn' + (S.qview === 'done' ? ' on' : ' ghost') + '" data-act="qview" data-v="done">Done today (' + doneList.length + ')</button></div>';
     if (S.qview === 'done') return html + vendorDone(doneList);
     if (!open.length) return html + '<div class="center muted">No open orders. New ones appear here automatically.</div>';
     return html + open.map((o) => {
       const rej = S.rejecting === o.id;
       return '<div class="card' + (o.status === 'new' ? ' new-order' : '') + '">' +
-        '<div class="row"><div><span class="token">#' + o.token + '</span> <b>' + esc(o.customer_name) + '</b></div><span class="chip c-' + o.status + '">' + VSTATUS[o.status] + '</span></div>' +
+        '<div class="row"><div><span class="token">#' + o.token + '</span> <b>' + esc(o.customer_name) + '</b>' + phoneTag(o) + '</div><span class="chip c-' + o.status + '">' + VSTATUS[o.status] + '</span></div>' +
         '<div class="bold" style="font-weight:500">' + esc(itemsText(o.items)) + '</div>' +
         (o.note ? '<div class="note">Note: ' + esc(o.note) + '</div>' : '') +
         '<div class="small muted row wrap" style="justify-content:flex-start;gap:4px 12px"><span>Ordered ' + timeOf(o.created_at) + '</span><b style="color:var(--ink)">' + (o.deliver_at ? 'Deliver at ' + esc(o.deliver_at) : 'Deliver now') + '</b><span>' + esc(o.spot) + '</span><span>' + vPay(o) + ' ' + rs(o.total) + '</span></div>' +
@@ -525,9 +530,10 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     if (o.paid) return [(o.pay === 'upi' ? 'UPI' : 'Cash') + ' paid', 'c-delivered'];
     return [(o.pay === 'upi' ? 'UPI' : 'Cash') + ' unpaid', 'c-new'];
   }
+  const phoneTag = (o) => o.source === 'phone' ? ' <span class="chip c-phone">' + icon('phone', 14) + ' Phone</span>' : '';
   function txRow(o, actions) {
     const ps = payState(o), dead = o.status === 'rejected' || o.status === 'cancelled';
-    return '<div class="card" style="gap:6px' + (dead ? ';opacity:.6' : '') + '"><div class="row"><span><span class="token" style="font-size:18px">#' + o.token + '</span> <b>' + esc(o.customer_name) + '</b></span><b>' + rs(o.total) + '</b></div>' +
+    return '<div class="card" style="gap:6px' + (dead ? ';opacity:.6' : '') + '"><div class="row"><span><span class="token" style="font-size:18px">#' + o.token + '</span> <b>' + esc(o.customer_name) + '</b>' + phoneTag(o) + '</span><b>' + rs(o.total) + '</b></div>' +
       '<div class="small">' + esc(itemsText(o.items)) + '</div>' +
       '<div class="row wrap" style="justify-content:flex-start;gap:6px"><span class="chip c-' + o.status + '">' + (o.status === 'delivered' ? 'Delivered' : (STATUS[o.status] || o.status)) + '</span><span class="chip ' + ps[1] + '">' + ps[0] + '</span><span class="small muted">' + timeOf(o.created_at) + ' · ' + esc(o.spot) + '</span></div>' +
       (o.status === 'rejected' && o.reject_reason ? '<div class="small muted">Reason: ' + esc(o.reject_reason) + '</div>' : '') +
@@ -567,6 +573,56 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     const last = past[past.length - 1];
     return last ? S.menu.filter((m) => m.active && m.available_on === last).map((m) => m.id) : [];
   }
+  // ----- canteen: phone order ("Order for") -----
+  const poBlank = () => ({ who: null, q: '', cart: {}, pay: 'cash', note: '', spot: (S.spots[0] || {}).name || '' });
+  const capName = (x) => x.trim().replace(/\s+/g, ' ').toLowerCase().replace(/(^|\s|-|\.)\S/g, (c) => c.toUpperCase());
+  function poMatches(q) {
+    const t = q.trim().toLowerCase(); if (!t) return [];
+    const hit = (n) => { n = (n || '').toLowerCase(); return n.startsWith(t) || n.split(/\s+/).some((w) => w.startsWith(t)); };
+    const mem = S.people.filter((p) => p.name && hit(p.name)).map((p) => ({ k: 'u', id: p.id, name: p.name, sub: p.role === 'staff' ? 'App member' : p.role === 'vendor' ? 'Canteen' : 'Admin' }));
+    const cus = (S.phoneCustomers || []).filter((c) => hit(c.name)).map((c) => ({ k: 'c', id: c.id, name: c.name, sub: 'Phone customer' }));
+    return mem.concat(cus).slice(0, 6);
+  }
+  function poSuggest() {
+    const q = S.po.q, m = poMatches(q);
+    if (!q.trim()) return '';
+    const exact = m.some((x) => x.name.toLowerCase() === q.trim().toLowerCase());
+    return '<div class="po-sug" role="list">' + m.map((x) => '<button class="po-sg" role="listitem" data-act="popick" data-k="' + x.k + '" data-id="' + x.id + '"><span>' + esc(x.name) + '</span><small>' + x.sub + '</small></button>').join('') +
+      (exact ? '' : '<button class="po-sg po-new" role="listitem" data-act="popick" data-k="n"><span>+ Add "' + esc(capName(q)) + '" as new</span><small>Not in the list</small></button>') + '</div>';
+  }
+  function vendorPhone() {
+    const P = S.po || (S.po = poBlank());
+    const items = S.menu.filter((m) => m.active);
+    const list = items.filter(isAvail).length ? items.filter(isAvail) : items;
+    const ids = Object.keys(P.cart).filter((k) => P.cart[k] > 0);
+    const tot = ids.reduce((a, k) => { const m = S.menu.find((x) => x.id === Number(k)); return a + (m ? m.price * P.cart[k] : 0); }, 0);
+    let html = '<div class="row"><button class="btn ghost" data-act="pocancel">' + icon('back', 18) + ' Back to orders</button></div>' +
+      '<div class="card"><h2 class="card-h"><span class="cat-ico cat-amber">' + icon('users', 18) + '</span>Order for</h2>';
+    if (P.who) {
+      html += '<div class="row" style="justify-content:flex-start"><span class="po-chip' + (P.who.k === 'n' ? ' po-nw' : '') + '">' + esc(P.who.name) + (P.who.k === 'n' ? ' · new' : '') +
+        '<button data-act="poclear" aria-label="Change who the order is for">' + icon('x', 16) + '</button></span></div>' +
+        (P.who.k === 'n' ? '<div class="small" style="color:#92400E">This name is saved, so it shows up next time.</div>' : P.who.k === 'u' ? '<div class="small muted">Also shows in their own "My orders".</div>' : '');
+    } else {
+      html += '<input id="poq" type="text" autocomplete="off" placeholder="Type a name, e.g. Kiran" aria-label="Order for: type a name" value="' + esc(P.q) + '"><div id="posug">' + poSuggest() + '</div>';
+    }
+    html += '</div><div class="card"><h2 class="card-h"><span class="cat-ico cat-orange">' + icon('food', 18) + '</span>Items</h2>' +
+      (items.filter(isAvail).length ? '' : '<div class="small muted">Today\'s menu isn\'t open, so all items are shown.</div>') +
+      '<div class="po-grid">' + list.map((m) => { const q = P.cart[m.id] || 0; return '<button class="po-tile' + (q ? ' on' : '') + '" data-act="poadd" data-id="' + m.id + '" aria-label="Add ' + esc(m.name) + (q ? ', ' + q + ' added' : '') + '">' + esc(m.name) + '<small>' + rs(m.price) + '</small>' + (q ? '<span class="po-q">' + q + '</span>' : '') + '</button>'; }).join('') + '</div>' +
+      ids.map((k) => { const m = S.menu.find((x) => x.id === Number(k)); return m ? '<div class="row po-line"><span>' + esc(m.name) + ' <span class="small muted">' + rs(m.price * P.cart[k]) + '</span></span><span class="qty"><button class="btn ghost" data-act="posub" data-id="' + m.id + '" aria-label="One less ' + esc(m.name) + '">−</button><b>' + P.cart[k] + '</b><button class="btn ghost" data-act="poadd" data-id="' + m.id + '" aria-label="One more ' + esc(m.name) + '">+</button></span></div>' : ''; }).join('') +
+      '</div><div class="card"><div class="field"><label for="pospot">Deliver to</label><select id="pospot" data-change="pospot">' +
+      S.spots.map((s) => '<option' + (s.name === P.spot ? ' selected' : '') + '>' + esc(s.name) + '</option>').join('') + '</select></div>' +
+      '<div class="field"><span class="bold small">Payment</span><div class="pills" role="group" aria-label="Payment">' +
+      [['cash', 'Cash'], ['upi', 'UPI']].map((p) => '<button class="btn' + (P.pay === p[0] ? ' on' : ' ghost') + '" data-act="popay" data-v="' + p[0] + '" aria-pressed="' + (P.pay === p[0]) + '">' + p[1] + '</button>').join('') + '</div>' +
+      '<div class="small muted">Mark it paid when you deliver, or choose "Delivered, pay later".</div></div>' +
+      '<div class="field"><label for="ponote">Note (optional)</label><input id="ponote" type="text" maxlength="200" placeholder="Less sugar" value="' + esc(P.note) + '"></div></div>' +
+      '<div style="height:70px"></div><div class="float"><button class="btn ok big" data-act="poplace"><span>Place phone order</span><span>' + rs(tot) + '</span></button></div>';
+    return html;
+  }
+  async function loadPhoneCustomers() {
+    const r = await sb.from('phone_customers').select('id,name').order('name');
+    S.phoneCustomers = r.error ? [] : (r.data || []);
+  }
+
   // ----- WhatsApp message for today's menu -----
   const ORDER_LINK = /^https:/.test(location.origin) ? location.origin : 'https://foodsters.vercel.app';
   function menuMessage() {
@@ -798,10 +854,10 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     if (!S.profile) { app.innerHTML = '<div class="center muted">Loading…</div>'; return; }
     if (!S.profile.name) { app.innerHTML = viewName(); return; }
     const tabs = TABS[S.mode];
-    if (!S.tab || (!tabs.some((t) => t[0] === S.tab) && S.tab !== 'cart')) S.tab = tabs[0][0];
-    const V = { menu: staffMenu, cart: staffCart, orders: staffOrders, queue: vendorQueue, kitchen: vendorKitchen, delivery: vendorDelivery, vmenu: vendorMenu, today: vendorToday, lunch: staffLunch, vlunch: vendorLunch, money: vendorMoney, items: adminItems, usage: adminUsage, spots: adminSpots, settings: adminSettings, people: adminPeople };
+    if (!S.tab || (!tabs.some((t) => t[0] === S.tab) && S.tab !== 'cart' && !(S.tab === 'phone' && S.mode === 'vendor'))) S.tab = tabs[0][0];
+    const V = { menu: staffMenu, cart: staffCart, orders: staffOrders, queue: vendorQueue, kitchen: vendorKitchen, delivery: vendorDelivery, vmenu: vendorMenu, today: vendorToday, lunch: staffLunch, vlunch: vendorLunch, money: vendorMoney, items: adminItems, usage: adminUsage, phone: vendorPhone, spots: adminSpots, settings: adminSettings, people: adminPeople };
     const y = window.scrollY;
-    app.innerHTML = header(S.mode === 'vendor') + '<main class="main">' + V[S.tab]() + '</main>' + (S.tab === 'cart' ? '' : tabbar(tabs)) +
+    app.innerHTML = header(S.mode === 'vendor') + '<main class="main">' + V[S.tab]() + '</main>' + (S.tab === 'cart' || S.tab === 'phone' ? '' : tabbar(tabs)) +
       (S.anim ? '<div class="anim-overlay" data-act="closeanim" role="status">' + animBlock(S.anim.kind, true) + (S.anim.token ? '<div class="token" style="margin-top:4px">Token #' + S.anim.token + '</div>' : '') + '</div>' : '');
     window.scrollTo(0, y);
   }
@@ -992,7 +1048,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       if (!window.XLSX) return toast('Excel tool still loading, try again');
       const ad = S.accDate || today(), a = dayAccounts(S.accOrders);
       if (!S.accOrders.length) return toast('No orders on this day');
-      const rows = S.accOrders.map((o) => ({ Token: o.token, Time: timeOf(o.created_at), Name: o.customer_name, Items: itemsText(o.items), Amount: o.total,
+      const rows = S.accOrders.map((o) => ({ Token: o.token, Time: timeOf(o.created_at), Name: o.customer_name, From: o.source === 'phone' ? 'Phone' : 'App', Items: itemsText(o.items), Amount: o.total,
         Payment: payLabel(o), Paid: o.pay === 'monthly' ? 'Monthly bill' : (o.paid ? 'Yes' : 'No'), Status: o.status === 'delivered' ? 'Delivered' : STATUS[o.status], Spot: o.spot, Note: o.note || '' }));
       const summary = [['Total sales (delivered)', a.sales], ['Cash received', a.cash[1]], ['UPI received', a.upi[1]], ['Unpaid', a.unpaid[1]], ['Monthly lunch', a.monthly[1]], ['Not delivered', a.open[1]], ['Orders placed', a.placed], ['Rejected/cancelled', a.dead]].map((r) => ({ Item: r[0], Value: r[1] }));
       const wb = window.XLSX.utils.book_new();
@@ -1041,6 +1097,30 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       if (ids.length) { S.tab = 'vmenu'; S.justOpened = true; render(); window.scrollTo(0, 0); setTimeout(() => { S.justOpened = false; }, 100); }
       else { S.tab = 'queue'; render(); }
     },
+    async phoneorder() { S.po = poBlank(); S.tab = 'phone'; render(); window.scrollTo(0, 0); await loadPhoneCustomers(); if (S.tab === 'phone') { render(); const f = document.getElementById('poq'); if (f) f.focus(); } },
+    pocancel() { S.po = null; S.tab = 'queue'; render(); },
+    popick(d) {
+      const P = S.po;
+      if (d.k === 'n') { const n = capName(P.q); if (n.length < 2) return toast('Enter at least 2 letters of the name'); P.who = { k: 'n', name: n }; }
+      else if (d.k === 'u') { const p = S.people.find((x) => x.id === d.id); if (p) P.who = { k: 'u', id: p.id, name: p.name }; }
+      else { const c = (S.phoneCustomers || []).find((x) => x.id === Number(d.id)); if (c) P.who = { k: 'c', id: c.id, name: c.name }; }
+      render();
+    },
+    poclear() { S.po.who = null; render(); const f = document.getElementById('poq'); if (f) { f.focus(); f.select(); } },
+    poadd(d) { const c = S.po.cart; c[d.id] = Math.min(50, (c[d.id] || 0) + 1); render(); },
+    posub(d) { const c = S.po.cart; c[d.id] = (c[d.id] || 0) - 1; if (c[d.id] <= 0) delete c[d.id]; render(); },
+    popay(d) { S.po.pay = d.v; render(); },
+    async poplace() {
+      const P = S.po, n = document.getElementById('ponote'); if (n) P.note = n.value;
+      if (!P.who) { toast('Choose who the order is for'); const f = document.getElementById('poq'); if (f) f.focus(); return; }
+      const items = Object.keys(P.cart).filter((k) => P.cart[k] > 0).map((k) => ({ id: Number(k), qty: P.cart[k] }));
+      if (!items.length) return toast('Add at least one item');
+      if (!P.spot) return toast('Choose where to deliver');
+      const { data, error } = await sb.rpc('vendor_place_order', { p_user: P.who.k === 'u' ? P.who.id : null, p_customer: P.who.k === 'c' ? P.who.id : null, p_new_name: P.who.k === 'n' ? P.who.name : null, p_items: items, p_spot: P.spot, p_pay: P.pay, p_note: P.note || '' });
+      if (error) return fail(error);
+      toast('Phone order #' + (data && data.token ? data.token : '') + ' added for ' + P.who.name);
+      S.po = null; S.tab = 'queue'; S.qview = 'open'; await loadOrders(); render(); window.scrollTo(0, 0);
+    },
     copymenu() {
       const t = document.getElementById('sharemsg'), msg = t ? t.value : menuMessage();
       const done = () => toast('Message copied. Paste it in WhatsApp');
@@ -1078,7 +1158,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       if (error) return fail(error);
       if (!data.length) return toast('No orders in that month');
       const rows = data.map((o) => ({
-        Date: o.order_date, Token: o.token, Time: timeOf(o.created_at), Name: o.customer_name, Items: itemsText(o.items), Total: o.total,
+        Date: o.order_date, Token: o.token, Time: timeOf(o.created_at), Name: o.customer_name, From: o.source === 'phone' ? 'Phone' : 'App', Items: itemsText(o.items), Total: o.total,
         Payment: payLabel(o), Paid: o.pay === 'monthly' ? 'Monthly bill' : (o.paid ? 'Yes' : 'No'), Lunch: o.is_lunch ? 'Yes' : '', Spot: o.spot,
         'Deliver at': o.deliver_at || 'Now', Status: STATUS[o.status], 'Reject reason': o.reject_reason || '', Note: o.note || ''
       }));
@@ -1187,7 +1267,11 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   }
   document.addEventListener('pointerdown', autoAlerts, true);
   document.addEventListener('keydown', autoAlerts, true);
-  document.addEventListener('input', (e) => { const k = e.target.dataset && e.target.dataset.input; if (k) S[k] = e.target.value; });
+  document.addEventListener('input', (e) => {
+    if (e.target.id === 'poq' && S.po) { S.po.q = e.target.value; const s = document.getElementById('posug'); if (s) s.innerHTML = poSuggest(); return; }
+    if (e.target.id === 'ponote' && S.po) { S.po.note = e.target.value; return; }
+    const k = e.target.dataset && e.target.dataset.input; if (k) S[k] = e.target.value;
+  });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && S.anim) { S.anim = null; render(); return; }
     if (e.key !== 'Enter' || !e.target.id) return;
@@ -1197,6 +1281,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     const k = e.target.dataset && e.target.dataset.change; if (!k) return;
     const v = e.target.value;
     if (k === 'pick') { const id = Number(e.target.dataset.id); if (!S.pick) S.pick = new Set(); if (e.target.checked) S.pick.add(id); else S.pick.delete(id); render(); }
+    else if (k === 'pospot' && S.po) { S.po.spot = v; }
     else if (k === 'spot') { S.spot = v; localStorage.setItem('fs_spot', v); }
     else if (k === 'lspot') { S.lunchSpot = v; }
     else if (k === 'accdate') { S.accDate = v && v <= today() ? v : today(); S.shotUrls = {}; try { await loadExtra(); } catch (er) { fail(er); } render(); }
