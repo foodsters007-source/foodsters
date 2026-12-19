@@ -230,3 +230,18 @@ html,body{color:#1C1917}
 .po-line{border-bottom:1px solid var(--soft);padding:4px 0}
 .chip.c-phone{background:#E0F2FE;color:#075985;display:inline-flex;align-items:center;gap:4px;vertical-align:middle}
 .qty{display:inline-flex;align-items:center;gap:8px}.qty .btn{min-width:44px;min-height:44px;padding:0}
+/* canteen reminders */
+.due-wrap{display:flex;flex-direction:column;gap:8px}
+.due{border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:6px;animation:duepop .35s ease}
+.due b{display:flex;align-items:center;gap:6px;font-size:15px}
+.due-soon{background:#EFF6FF;border:2px solid #60A5FA;color:#1E3A8A}
+.due-late{background:#FEF2F2;border:2px solid #F87171;color:#7F1D1D}
+.due .btn.ghost{background:#fff}
+@keyframes duepop{from{transform:scale(.97);opacity:0}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.due{animation:none}}
+.chip.c-late{background:#FEE2E2;color:#991B1B}
+.chip.c-due{background:#DBEAFE;color:#1E40AF}
+.chip.c-wait{background:#F5F5F4;color:#44403C}
+.card.is-late{border-color:#F87171;box-shadow:0 0 0 1px #F87171}
+.card.flash{animation:flash 1.6s ease}
+@keyframes flash{0%,60%{box-shadow:0 0 0 4px #FDBA74}100%{box-shadow:none}}

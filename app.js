@@ -218,6 +218,83 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     const wait = chime(1);
     setTimeout(() => say(tr().on), wait + 200);
   }
+  // ---------- canteen-only reminders: scheduled soon / order running late ----------
+  const DUE_SOON = 15, LATE_AFTER = 15, SNOOZE = 5;
+  const nowMs = () => Date.now() + (window.__fsShift || 0);
+  const istMin = (ms) => { const p = new Date(ms).toLocaleTimeString('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' }).split(':'); return Number(p[0]) * 60 + Number(p[1]); };
+  const hmMin = (hm) => { const p = String(hm).split(':'); return Number(p[0]) * 60 + Number(p[1]); };
+  const fmtHM = (hm) => { const [h, m] = String(hm).split(':').map(Number); return ((h % 12) || 12) + ':' + String(m).padStart(2, '0') + (h < 12 ? ' am' : ' pm'); };
+  let ack = {}; try { const a = JSON.parse(localStorage.getItem('fs_ack') || '{}'); if (a.d === today()) ack = a.v || {}; } catch (e) {}
+  const saveAck = () => { try { localStorage.setItem('fs_ack', JSON.stringify({ d: today(), v: ack })); } catch (e) {} };
+  const lastSound = {};
+  // timing of one open order: kind 'wait' | 'soon' | 'late', with minutes
+  function dueInfo(o) {
+    if (!['new', 'accepted', 'preparing', 'ready'].includes(o.status) || o.is_lunch || o.order_date !== today()) return null;
+    const now = nowMs();
+    if (o.deliver_at) {
+      const left = hmMin(o.deliver_at) - istMin(now);
+      if (left < 0) return { kind: 'late', mins: -left, sched: true };
+      return { kind: left <= DUE_SOON ? 'soon' : 'wait', mins: left, sched: true };
+    }
+    const age = Math.max(0, Math.floor((now - new Date(o.created_at).getTime()) / 60000));
+    return { kind: age >= LATE_AFTER ? 'late' : 'wait', mins: age, sched: false };
+  }
+  function dueAlerts() {
+    if (S.mode !== 'vendor') return [];
+    const now = nowMs(), out = [];
+    S.orders.forEach((o) => {
+      const d = dueInfo(o); if (!d || d.kind === 'wait') return;
+      const key = (d.kind === 'soon' ? 's' : 'l') + o.id;
+      if (d.kind === 'soon' && ack[key]) return;
+      if (d.kind === 'late' && ack[key] && ack[key] > now) return;
+      out.push({ o: o, d: d, key: key });
+    });
+    return out;
+  }
+  function dueChip(o) {
+    const d = dueInfo(o); if (!d) return '';
+    if (d.kind === 'late') return '<span class="chip c-late">' + (d.sched ? d.mins + ' min past ' + fmtHM(o.deliver_at) : d.mins + ' min waiting') + '</span>';
+    if (d.sched) return '<span class="chip c-due">' + (d.kind === 'soon' ? 'Due in ' + d.mins + ' min' : 'For ' + fmtHM(o.deliver_at)) + '</span>';
+    return '<span class="chip c-wait">' + d.mins + ' min</span>';
+  }
+  function dueBanner() {
+    const all = dueAlerts(); if (!all.length) return '';
+    all.sort((p, q) => (p.d.kind === 'late' ? 0 : 1) - (q.d.kind === 'late' ? 0 : 1) || q.d.mins - p.d.mins);
+    const list = all.slice(0, 3), more = all.length - list.length;
+    return '<div class="due-wrap" role="alert">' + list.map((x) => {
+      const o = x.o, d = x.d, soon = d.kind === 'soon';
+      return '<div class="due ' + (soon ? 'due-soon' : 'due-late') + '"><b>' + icon(soon ? 'clock' : 'bell', 18) + ' #' + o.token + ' ' + esc(o.customer_name) +
+        (soon ? ' is due at ' + fmtHM(o.deliver_at) : ' not delivered yet') + '</b>' +
+        '<div class="small">' + esc(itemsText(o.items)) + ' · ' + esc(o.spot) + ' · ' +
+        (soon ? (d.mins ? d.mins + ' min left, start preparing.' : 'Deliver now.') : d.sched ? d.mins + ' min past its time.' : d.mins + ' min since ordered.') + '</div>' +
+        '<div class="pills"><button class="btn ghost" data-act="dueack" data-v="' + x.key + '">' + (soon ? 'Got it' : 'Remind in ' + SNOOZE + ' min') + '</button>' +
+        '<button class="btn primary" data-act="dueshow" data-id="' + o.id + '">Show order</button></div></div>';
+    }).join('') + (more ? '<div class="small bold" style="color:#7F1D1D">+ ' + more + ' more need attention. See the red cards in Orders.</div>' : '') + '</div>';
+  }
+  const DUE_T = {
+    en: { soon: (o, m) => 'Reminder. Token ' + o.token + ', ' + o.customer_name + ', is due in ' + m + ' minutes, at ' + spokenTime(o.deliver_at) + '. ' + o.spot + '.',
+      late: (o, m) => 'Late order. Token ' + o.token + ', ' + o.customer_name + ', ' + m + ' minutes, not delivered yet. ' + o.spot + '.' },
+    hi: { soon: (o, m) => 'याद दिलाना। टोकन ' + o.token + ', ' + o.customer_name + ', ' + m + ' मिनट में, ' + spokenTime(o.deliver_at) + ' पहुँचाना है। ' + o.spot + '।',
+      late: (o, m) => 'देर हो रही है। टोकन ' + o.token + ', ' + o.customer_name + ', ' + m + ' मिनट हो गए, अभी डिलीवर नहीं हुआ। ' + o.spot + '।' }
+  };
+  function dueTick() {
+    if (S.mode !== 'vendor' || !S.session) return;
+    const now = nowMs(), speak = [];
+    dueAlerts().forEach((x) => {
+      const last = lastSound[x.key];
+      if (x.d.kind === 'soon' ? !last : (!last || now - last >= SNOOZE * 60000 || (ack[x.key] && last < ack[x.key]))) {
+        lastSound[x.key] = now; speak.push(x);
+      }
+    });
+    if (speak.length && S.sound) {
+      const wait = chime(1), t = DUE_T[S.lang] || DUE_T.en;
+      setTimeout(() => speak.slice(0, 3).forEach((x) => say(x.d.kind === 'soon' ? t.soon(x.o, x.d.mins) : t.late(x.o, x.d.mins))), wait + 200);
+    }
+    const typing = document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
+    if (!typing && !S.anim) render();
+  }
+  setInterval(dueTick, 30000);
+
   const beep = () => chime(2);
   // ---------- order animations (drawn in code: no images, no storage) ----------
   const ANIM = {
@@ -266,6 +343,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     menu: '<path d="M4 5h16M4 12h16M4 19h10"/>',
     cal: '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/>',
     bag: '<path d="M6 8h12l-1 12H7z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/>',
     fire: '<path d="M12 3c3 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-5 3-7 1 2 2 3 3 3 0-3-1-5 0-7z"/>',
     truck: '<path d="M3 7h11v9H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>',
@@ -384,7 +462,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   // UPI payment QR (amount pre-filled) drawn on the phone; Save button for "scan from gallery"
   const DEFAULT_UPI = 'paytm.s2h4rls@pty';  // canteen's Paytm UPI (same as the flyer); Admin → Settings overrides it
   const upiId = () => ((S.settings && S.settings.upi_id) || '').trim() || DEFAULT_UPI;
-  const APP_VERSION = '19 Dec 2026 · v17';
+  const APP_VERSION = '19 Dec 2026 · v18';
   function upiLink(amount, note) {
     const id = upiId();
     return 'upi://pay?pa=' + id.replace(/[^A-Za-z0-9._@-]/g, '') + '&pn=' + encodeURIComponent('Foodsters Canteen') + (amount ? '&am=' + Number(amount).toFixed(2) : '') + '&cu=INR' + (note ? '&tn=' + encodeURIComponent(note) : '');
@@ -505,11 +583,13 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     if (!open.length) return html + '<div class="center muted">No open orders. New ones appear here automatically.</div>';
     return html + open.map((o) => {
       const rej = S.rejecting === o.id;
-      return '<div class="card' + (o.status === 'new' ? ' new-order' : '') + '">' +
+      const dl = dueInfo(o);
+      return '<div id="ord-' + o.id + '" class="card' + (o.status === 'new' ? ' new-order' : '') + (dl && dl.kind === 'late' ? ' is-late' : '') + '">' +
         '<div class="row"><div><span class="token">#' + o.token + '</span> <b>' + esc(o.customer_name) + '</b>' + phoneTag(o) + '</div><span class="chip c-' + o.status + '">' + VSTATUS[o.status] + '</span></div>' +
+        (dl ? '<div class="row" style="justify-content:flex-start">' + dueChip(o) + '</div>' : '') +
         '<div class="bold" style="font-weight:500">' + esc(itemsText(o.items)) + '</div>' +
         (o.note ? '<div class="note">Note: ' + esc(o.note) + '</div>' : '') +
-        '<div class="small muted row wrap" style="justify-content:flex-start;gap:4px 12px"><span>Ordered ' + timeOf(o.created_at) + '</span><b style="color:var(--ink)">' + (o.deliver_at ? 'Deliver at ' + esc(o.deliver_at) : 'Deliver now') + '</b><span>' + esc(o.spot) + '</span><span>' + vPay(o) + ' ' + rs(o.total) + '</span></div>' +
+        '<div class="small muted row wrap" style="justify-content:flex-start;gap:4px 12px"><span>Ordered ' + timeOf(o.created_at) + '</span><b style="color:var(--ink)">' + (o.deliver_at ? 'Deliver at ' + esc(fmtHM(o.deliver_at)) : 'Deliver now') + '</b><span>' + esc(o.spot) + '</span><span>' + vPay(o) + ' ' + rs(o.total) + '</span></div>' +
         (o.is_lunch ? '<span class="chip c-accepted" style="align-self:flex-start">Lunch subscription</span>' : '') +
         (o.pay === 'upi' && o.screenshot_path ? '<div class="pills"><button class="btn ghost" data-act="viewshot" data-id="' + o.id + '">' + (S.shotUrls[o.id] ? 'Hide screenshot' : 'View screenshot') + '</button>' +
           '<button class="btn ' + (o.paid ? 'ok' : '') + '" style="' + (o.paid ? '' : 'border-color:var(--ok);color:var(--ok)') + '" data-act="paid" data-id="' + o.id + '">' + (o.paid ? 'Paid' : 'Mark paid') + '</button></div>' +
@@ -857,7 +937,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     if (!S.tab || (!tabs.some((t) => t[0] === S.tab) && S.tab !== 'cart' && !(S.tab === 'phone' && S.mode === 'vendor'))) S.tab = tabs[0][0];
     const V = { menu: staffMenu, cart: staffCart, orders: staffOrders, queue: vendorQueue, kitchen: vendorKitchen, delivery: vendorDelivery, vmenu: vendorMenu, today: vendorToday, lunch: staffLunch, vlunch: vendorLunch, money: vendorMoney, items: adminItems, usage: adminUsage, phone: vendorPhone, spots: adminSpots, settings: adminSettings, people: adminPeople };
     const y = window.scrollY;
-    app.innerHTML = header(S.mode === 'vendor') + '<main class="main">' + V[S.tab]() + '</main>' + (S.tab === 'cart' || S.tab === 'phone' ? '' : tabbar(tabs)) +
+    app.innerHTML = header(S.mode === 'vendor') + '<main class="main">' + (S.mode === 'vendor' && S.tab !== 'phone' ? dueBanner() : '') + V[S.tab]() + '</main>' + (S.tab === 'cart' || S.tab === 'phone' ? '' : tabbar(tabs)) +
       (S.anim ? '<div class="anim-overlay" data-act="closeanim" role="status">' + animBlock(S.anim.kind, true) + (S.anim.token ? '<div class="token" style="margin-top:4px">Token #' + S.anim.token + '</div>' : '') + '</div>' : '');
     window.scrollTo(0, y);
   }
@@ -1120,6 +1200,12 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       if (error) return fail(error);
       toast('Phone order #' + (data && data.token ? data.token : '') + ' added for ' + P.who.name);
       S.po = null; S.tab = 'queue'; S.qview = 'open'; await loadOrders(); render(); window.scrollTo(0, 0);
+    },
+    dueack(d) { ack[d.v] = d.v[0] === 's' ? 1 : nowMs() + SNOOZE * 60000; saveAck(); render(); },
+    dueshow(d) {
+      S.tab = 'queue'; S.qview = 'open'; render();
+      const el = document.getElementById('ord-' + d.id);
+      if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1600); }
     },
     copymenu() {
       const t = document.getElementById('sharemsg'), msg = t ? t.value : menuMessage();
